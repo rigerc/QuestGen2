@@ -553,7 +553,7 @@ COMMANDS = [
     ("info", cmd_info, "show every path resolved for the current pack"),
     ("init", cmd_init, "create an empty quest book, for a pack with none"),
     ("index", cmd_index, "read the jars: mod map and item evidence"),
-    ("dump", cmd_dump, "install / --collect the KubeJS registry dump"),
+    ("dump", cmd_dump, "collect native NeoForge registry exports"),
     ("tags", cmd_tags, "read the item tag dump: a tag, an item, or a search"),
     ("mobs", cmd_mobs, "read the entity dump (--bosses for the boss list)"),
     ("challenges", cmd_challenges, "kill-quota and boss chapters (--write --all)"),
