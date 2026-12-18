@@ -164,7 +164,7 @@ def cmd_dump(args):
             continue
         target = p.state_path(state_name)
         shutil.copy2(src, target)
-        print(f"collected {src}\\n       -> {target}")
+        print(f"collected {src}\n       -> {target}")
 
     if missing:
         sys.exit("native registry export is incomplete; missing or empty: "
