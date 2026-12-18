@@ -45,7 +45,7 @@ manual paths, and registered packs continue to work unchanged.
 | command | what it does |
 | --- | --- |
 | `use <path>` | register a pack and make it the default |
-| `packs` | list the packs questgen knows about |
+| `packs` | list the packs questgen knows about |\n| `riven` | list Riven Launcher instances detected on this machine |
 | `info` | every path resolved for the current pack |
 | `init` | create an empty quest book, for a pack with none |
 | `index` | read the jars: mod map and item evidence |
