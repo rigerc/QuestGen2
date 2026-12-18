@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="questgen_dump"
+version="${file.jarVersion}"
+displayName="QuestGen Registry Dump"
+description='''Exports live Minecraft registries for QuestGen.'''
+authors="QuestGen"
+
+[[dependencies.questgen_dump]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.questgen_dump]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="SERVER"
