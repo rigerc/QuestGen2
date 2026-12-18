@@ -232,3 +232,34 @@ The skill includes a standard-library toolkit at `.agents/skills/questgen/script
 - `riven`: start the BX-Team Riven launcher or its pack-development test workflow. `--mode auto` chooses `test` when a nearby `riven.json` project exists and otherwise opens the launcher. `--mode open` opens the desktop launcher; `--mode instance` opens it for manual selection of an existing instance; `--mode test` runs `riven test` from the discovered Riven pack project. Use `--directory <path>` to control project discovery.
 
 QuestGen helper modes are deliberately non-destructive: they do not pass `--write`, mutate pack configuration, or replace exports. The Riven helper launches the installed application or invokes its documented `test` workflow; it does not install/update packs or directly launch arbitrary existing instances. Riven's documented CLI currently describes no general command for launching a selected installed client instance, so `instance` opens the GUI for manual selection. For actual QuestGen generation/export, use the documented QuestGen CLI commands and obtain explicit authorization before writing into an instance.
+
+
+## Riven launcher integration
+
+Use `scripts/riven.py` for BX-Team Riven launcher instances and pack-authoring projects. Do not confuse the two:
+
+- Installed launcher instance: `<Riven data>/instances/<id>/instance.json` plus `minecraft/`. The QuestGen pack root is the `minecraft/` directory.
+- Authoring workspace: a repository containing `riven.json`. This is not a game directory and must not be passed to `questgen.py --pack`.
+
+Riven's platform data directories:
+- Linux: `~/.local/share/riven` or `$XDG_DATA_HOME/riven`.
+- Windows: `%APPDATA%/Riven`.
+- macOS: `~/Library/Application Support/Riven`.
+
+Commands:
+
+```bash
+python3 scripts/riven.py list
+python3 scripts/riven.py use <instance-id>
+python3 scripts/riven.py pipeline <instance-id> --no-generate
+python3 scripts/riven.py pipeline <instance-id> --dry-run
+python3 scripts/riven.py open
+python3 scripts/riven.py project check --project-dir /path/to/project
+python3 scripts/riven.py project test --project-dir /path/to/project
+python3 scripts/riven.py project pull --project-dir /path/to/project
+python3 scripts/riven.py project pull-new --project-dir /path/to/project
+```
+
+The pipeline command targets the Riven instance's minecraft/ directory and delegates to `scripts/ai_agent_pipeline.py`. Default pipeline behavior writes generated quest content; back up first or use `--no-generate` to analyze the current book. The project commands map to Riven's own `check`, `test`, `pull`, and `pull --new` commands. `riven test` builds and launches the project's dedicated development instance; after the game exits, `pull` brings config changes back into project overrides. Riven owns `riven.json`; never edit it directly.
+
+The `open` command opens the Riven launcher UI. Riven does not document a CLI command to select and launch an arbitrary existing instance directly, so use the launcher UI for that action. Install Riven's CLI component and ensure `riven` is on PATH; use `--riven-bin` when it is elsewhere. See `docs/RIVEN_INTEGRATION.md` for full details.
