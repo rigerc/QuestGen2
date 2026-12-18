@@ -121,3 +121,16 @@ When modifying QuestGen2:
 ## Response expectations
 
 For operational requests, provide the exact command, identify whether it is a preview or a write, and state the output path. For development requests, summarize changed files, behavior, tests run, and unverified runtime assumptions. Ask one focused clarification if the target instance, output format, or permission to write is genuinely ambiguous.
+
+
+## Helper scripts
+
+The skill includes a standard-library toolkit at `.agents/skills/questgen/scripts/questgen_toolkit.py`. Run it from any directory with Python 3; see the adjacent `scripts/README.md`.
+
+- `inspect`: list registered packs and show resolved paths.
+- `validate-pack`: parse pack configuration and check common field types.
+- `preview --format ftb|boundless`: run the complete pipeline without `--write`.
+- `check-boundless`: parse exported JSON and verify QuestGen2 ownership metadata and internal category, sub-category, and dependency references. This is structural validation only, not a live-game schema check.
+- `qa`: run unit tests, Python syntax compilation, and `git diff --check`; individual checks can be selected.
+
+These helpers are deliberately non-destructive: they do not pass `--write`, mutate pack configuration, or replace exports. For actual generation/export, use the documented QuestGen CLI commands and obtain explicit authorization before writing into an instance.
