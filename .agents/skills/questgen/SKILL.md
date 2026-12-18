@@ -94,6 +94,91 @@ The target is `config/boundless/questpacks/questgen2-<pack-slug>/`. The exporter
 
 After installation, Boundless must be present on the client and server. If the pack is already open in-game, reload with `/boundless reload`.
 
+## Full AI-agent pipeline
+
+For an end-to-end run that connects live NeoForge data, Python pack indexing,
+quest generation, and the AI-agent progression DAG, use the repository
+orchestrator:
+
+```bash
+py scripts/ai_agent_pipeline.py --pack "<path-to-instance>"
+```
+
+Use `python3` instead of `py` on Linux/macOS. The script runs these stages
+in order:
+
+1. Collects the five KubeJS registry export files from
+   `<instance>/kubejs/exported/` into the selected pack's QuestGen state.
+2. Rebuilds the Python mod/item evidence index.
+3. Runs `questgen.py all --write` to generate/update the FTB Quests book.
+4. Runs `questgen/agent_graph.py` against the NeoForge recipe snapshot and
+   FTB chapter SNBT files.
+5. Validates graph IDs, edge references, provenance, confidence values,
+   cycles, node/edge counts, and topological ordering.
+
+### Preconditions and outputs
+
+- The target instance must be registered or passed through `--pack`.
+- Install the QuestGen2 NeoForge 1.21.1 mod and start the target server so its
+  registry/recipe snapshot is exported to
+  `<instance>/config/questgen/registry-1.21.1.json`.
+- The live compatibility exports must exist in
+  `<instance>/kubejs/exported/`: `items.json`, `item_tags.json`,
+  `entities.json`, `biomes.json`, and `dimensions.json`.
+- FTB Quests chapter files must exist under the pack's configured chapters
+  directory.
+- The graph output defaults to
+  `packs/<pack-slug>/agent/questgen-graph.json`.
+
+If registry exports are missing, do not fabricate them or silently substitute
+the recipe snapshot for the five KubeJS files. Tell the user to start the
+NeoForge server and run `/questgen dump` as an operator, then retry.
+
+### Safe modes and options
+
+The default command is a write operation: it collects state and invokes the
+generator with `--write`. Treat it like any other questbook mutation. Before
+running it, confirm the user authorized generation and recommend a backup.
+
+For an existing questbook, build and validate the graph without regenerating:
+
+```bash
+py scripts/ai_agent_pipeline.py --pack "<path-to-instance>" --no-generate
+```
+
+Other supported switches:
+
+- `--dry-run`: print stages and paths without running them.
+- `--no-collect`: skip copying the five KubeJS JSON exports into pack state.
+- `--no-index`: skip rebuilding the Python evidence index.
+- `--no-generate`: do not run `questgen.py all --write`; graph the current
+  chapter files.
+- `--snapshot <path>`: override the NeoForge recipe/registry snapshot path.
+- `--chapters <path>`: override the FTB chapter directory.
+- `--output <path>`: override the AI graph JSON destination.
+
+Use `--no-collect` only when the compatibility dumps are already collected
+or intentionally do not need refreshing. Use `--no-index` only when the
+existing evidence index is known to be current. Do not combine assumptions
+about freshness with a claim that the output reflects the latest modpack.
+
+### Agent graph interpretation
+
+The sidecar is a separate, read-only interchange artifact; it does not rewrite
+FTB or Boundless quest data. Nodes represent FTB quests with item task targets.
+Edges represent authored FTB dependencies or inferred recipe relationships.
+Recipe edges link a quest collecting an ingredient to a quest collecting the
+recipe output and carry recipe/ingredient/output provenance. Their confidence
+score is heuristic, not a probability.
+
+The builder omits inferred edges that would introduce cycles and records
+warnings in `validation.findings`. Do not describe the result as a proven
+survival-obtainability graph: machines, fluids, loot, advancements, dimensions,
+world conditions, custom recipe logic, and optional quest semantics are not
+fully modeled. Inspect warnings and graph validation before downstream agent
+actions. The detailed contract and limitations are in
+`docs/AI_AGENT_PIPELINE.md` and `docs/AI_AGENT_GRAPH.md`.
+
 ## Data integrity rules
 
 - Never overwrite the source FTB quest book as a side effect of Boundless export. The Boundless `all --format boundless` pipeline uses a temporary FTB intermediate.
