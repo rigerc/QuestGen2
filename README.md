@@ -18,6 +18,28 @@ py questgen.py all --write                   # build the book
 Every command takes `--pack <path-or-slug>`; without one it uses the pack set
 by `use`, or the instance the current directory is inside.
 
+## Riven Launcher
+
+QuestGen2 discovers Riven Launcher instances automatically using Riven's
+platform data directory. Riven keeps instances at
+`<data>/riven/instances/<id>/`, with launcher metadata in `instance.json`
+and the Minecraft game directory (including `mods/`, `config/` and
+`kubejs/`) in `minecraft/`. QuestGen2 reads that game directory directly;
+it does not modify Riven's metadata or launcher-managed files.
+
+```bash
+python3 questgen.py riven                 # list detected Riven instances
+python3 questgen.py use riven:<id>        # select one and make it default
+python3 questgen.py info                  # inspect resolved paths/version
+python3 questgen.py index                 # index its installed mods
+python3 questgen.py all --write           # generate the FTB Quests book
+```
+
+When exactly one Riven instance is present and no pack is otherwise selected,
+QuestGen2 selects it automatically. If several are present, choose one with
+`use riven:<id>` or pass `--pack riven:<id>`. Existing launcher detection,
+manual paths, and registered packs continue to work unchanged.
+
 ## Commands
 
 | command | what it does |
