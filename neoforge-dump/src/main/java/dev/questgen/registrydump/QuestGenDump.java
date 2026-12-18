@@ -32,6 +32,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.io.IOException;
@@ -55,6 +56,8 @@ public final class QuestGenDump {
     public static final String MOD_ID = "questgen_dump";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static DumpProgress activeProgress;
+    private static MinecraftServer pendingStartupServer;
+    private static int startupDelayTicks;
 
     public QuestGenDump() {
         NeoForge.EVENT_BUS.register(this);
@@ -62,7 +65,20 @@ public final class QuestGenDump {
 
     @SubscribeEvent
     public void onServerStarted(ServerStartedEvent event) {
-        runDump(event.getServer(), null);
+        // Give the integrated-server player time to connect so the boss bar is
+        // visible during the automatic export. Dedicated servers still export
+        // after a short bounded delay even if nobody is online.
+        pendingStartupServer = event.getServer();
+        startupDelayTicks = 40;
+    }
+
+    @SubscribeEvent
+    public void onServerTick(ServerTickEvent.Post event) {
+        if (pendingStartupServer == event.getServer() && --startupDelayTicks <= 0) {
+            MinecraftServer server = pendingStartupServer;
+            pendingStartupServer = null;
+            runDump(server, null);
+        }
     }
 
     @SubscribeEvent
@@ -83,13 +99,18 @@ public final class QuestGenDump {
 
     @SubscribeEvent
     public void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (activeProgress != null && event.getEntity() instanceof ServerPlayer player) {
-            activeProgress.addPlayer(player);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            if (activeProgress != null) activeProgress.addPlayer(player);
+            if (pendingStartupServer == player.getServer()) {
+                pendingStartupServer = null;
+                runDump(player.getServer(), null);
+            }
         }
     }
 
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
+        if (pendingStartupServer == event.getServer()) pendingStartupServer = null;
         if (activeProgress != null) {
             activeProgress.close();
             activeProgress = null;
