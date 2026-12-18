@@ -8,6 +8,9 @@ python .agents/skills/questgen/scripts/questgen_toolkit.py validate-pack
 python .agents/skills/questgen/scripts/questgen_toolkit.py preview --format boundless
 python .agents/skills/questgen/scripts/questgen_toolkit.py check-boundless
 python .agents/skills/questgen/scripts/questgen_toolkit.py qa
+python .agents/skills/questgen/scripts/questgen_toolkit.py riven --mode auto
+python .agents/skills/questgen/scripts/questgen_toolkit.py riven --mode instance
+python .agents/skills/questgen/scripts/questgen_toolkit.py riven --mode test --directory ./my-riven-pack
 ```
 
 Commands:
@@ -17,5 +20,6 @@ Commands:
 - `preview`: runs the full QuestGen pipeline without `--write`; supports `--format ftb|boundless` and optional `--pack`.
 - `check-boundless`: parses generated JSON and checks ownership metadata plus category, sub-category, and dependency references. It is not a substitute for in-game/schema validation.
 - `qa`: runs unittest discovery, Python bytecode compilation, and `git diff --check`. Select individual checks with `--tests`, `--syntax`, or `--diff`.
+- `riven`: integrates with the BX-Team Minecraft launcher. `--mode auto` runs `riven test` when a nearby `riven.json` project is found, otherwise opens the desktop launcher; `--mode open` always opens the launcher; `--mode instance` opens it and tells the user to select an installed instance; `--mode test` runs the documented pack-development test workflow from the nearest Riven project. Use `--directory` to choose where project discovery starts.
 
-The toolkit never invokes a generation command with `--write`, never modifies pack configuration, and never exports or replaces a Boundless pack. It is intentionally read-only except that Python may create normal `__pycache__` files during compilation.
+The QuestGen helpers never invoke generation with `--write`, modify pack configuration, or export/replace a Boundless pack. The Riven helper intentionally starts the launcher or its documented development test workflow; it does not install, update, or modify a modpack. Python may create normal `__pycache__` files during compilation.
