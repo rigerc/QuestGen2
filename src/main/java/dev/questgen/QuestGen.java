@@ -43,6 +43,7 @@ public final class QuestGen {
 
     public QuestGen(IEventBus modBus) {
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
+        new RegistryDump();
     }
 
     private void registerCommands(RegisterCommandsEvent event) {
@@ -51,6 +52,10 @@ public final class QuestGen {
             context.getSource()::sendSuccess, context.getSource()::sendFailure)));
         root.then(Commands.literal("export").executes(context -> runGeneration(context.getSource().getServer(),
             context.getSource()::sendSuccess, context.getSource()::sendFailure)));
+        root.then(Commands.literal("dump").executes(context -> RegistryDump.runCommand(
+            context.getSource().getServer(),
+            message -> context.getSource().sendSuccess(() -> message, false),
+            context.getSource()::sendFailure)));
         event.getDispatcher().register(root);
     }
 
