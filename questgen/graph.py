@@ -23,7 +23,12 @@ def build_graph(chapters):
     quest_locations = {}
 
     def add_node(node_id, kind, **attrs):
-        nodes.append({"id": node_id, "type": kind, **_plain(attrs)})
+        clean = _plain(attrs)
+        # Keep the graph's discriminator stable while retaining FTB's own
+        # task/reward type under a separate, unambiguous attribute.
+        if "type" in clean:
+            clean["source_type"] = clean.pop("type")
+        nodes.append({"id": node_id, "type": kind, **clean})
 
     def add_edge(source, target, kind):
         edges.append({"id": f"{kind}:{source}->{target}",
