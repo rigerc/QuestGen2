@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QuestGen2 Agent Quest Graph",
+  "type": "object",
+  "required": ["schema_version", "graph", "validation", "provenance"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "graph": {"type": "object", "required": ["directed", "acyclic", "architecture", "node_count", "edge_count", "nodes", "edges", "topological_order"], "properties": {
+      "directed": {"const": true}, "acyclic": {"type": "boolean"}, "architecture": {"const": "hybrid_dag"},
+      "node_count": {"type": "integer", "minimum": 0}, "edge_count": {"type": "integer", "minimum": 0},
+      "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+      "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+      "topological_order": {"type": "array", "items": {"type": "string"}}
+    }},
+    "validation": {"type": "object", "required": ["valid", "findings"], "properties": {"valid": {"type": "boolean"}, "findings": {"type": "array", "items": {"type": "object"}}}},
+    "provenance": {"type": "object"}
+  },
+  "$defs": {
+    "node": {"type": "object", "required": ["id", "title", "chapter", "namespace", "targets", "optional", "metadata", "graph_role"], "properties": {
+      "id": {"type": "string"}, "title": {"type": "string"}, "chapter": {"type": "string"},
+      "namespace": {"type": "string"}, "targets": {"type": "array", "items": {"type": "string"}},
+      "optional": {"type": "boolean"}, "metadata": {"type": "object"},
+      "graph_role": {"enum": ["root", "branch", "merge", "leaf", "linear"]}
+    }, "additionalProperties": false},
+    "edge": {"type": "object", "required": ["from", "to", "relation", "confidence", "provenance"], "properties": {
+      "from": {"type": "string"}, "to": {"type": "string"}, "relation": {"const": "prerequisite"},
+      "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+      "provenance": {"type": "array", "items": {"type": "object"}}
+    }, "additionalProperties": false}
+  }
+}
