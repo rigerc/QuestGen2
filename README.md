@@ -157,6 +157,8 @@ so an unobtainable one there is the point rather than a fault.
 
 ## The registry dump
 
+For the native NeoForge exporter, its five output files, operator refresh command, and Python collection steps, see [NeoForge live registry dump documentation](docs/NEOFORGE_REGISTRY_DUMP.md).
+
 The evidence index is inference. A dump of the live registry is not, so a pass
 against it is what makes the item ids certain.
 
@@ -451,6 +453,8 @@ so all dependency lines draw. Access is controlled by `progression_mode` in
 
 
 ## AI-agent graph export
+
+For the full JSON contract, node/edge definitions, examples, and agent integration guidance, see [Quest graph export documentation](docs/QUEST_GRAPH_EXPORT.md).
 
 Export the current FTB Quests book as a deterministic JSON graph for AI agents and other tooling:
 
