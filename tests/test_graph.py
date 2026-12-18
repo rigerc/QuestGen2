@@ -27,6 +27,8 @@ class GraphTests(unittest.TestCase):
                  for e in result["edges"]}
         self.assertEqual(result["schema_version"], 1)
         self.assertEqual(nodes["quest:0001"]["chapter"], "chapter:intro")
+        self.assertEqual(nodes["task:t001"]["type"], "task")
+        self.assertEqual(nodes["task:t001"]["source_type"], "item")
         self.assertEqual(nodes["task:t001"]["item"], "minecraft:oak_log")
         self.assertIn(("chapter:intro", "quest:0001", "contains"), edges)
         self.assertIn(("quest:0001", "task:t001", "has_task"), edges)
