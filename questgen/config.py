@@ -281,21 +281,20 @@ class Pack:
         "dimensions": ("dimensions.json", "dimensions.json"),
     }
 
-    def dump_candidates(self, which="items"):
-        """Where a given half of the KubeJS dump may have landed.
+    @property
+    def registry_export(self):
+        """Native QuestGen2 NeoForge registry export directory."""
+        return os.path.join(self.root, "config", "questgen", "registry-export")
 
-        `JsonIO.write` resolves against the instance root and will not create
-        a missing directory, so the dump script falls back from
-        `kubejs/exported/` to `kubejs/` and the reader has to accept either.
-        The copy in the pack's own state comes first: it is the one questgen
-        was told to keep, and it survives the instance being updated.
+    def dump_candidates(self, which="items"):
+        """Where the native NeoForge mod writes registry exports.
+
+        The state copy is preferred because it survives instance replacement.
         """
         state_name, game_name = self.DUMPS[which]
         return [
             os.path.join(self.state, state_name),
-            os.path.join(self.kubejs, "exported", game_name),
-            os.path.join(self.kubejs, game_name),
-            os.path.join(self.root, "exported", game_name),
+            os.path.join(self.registry_export, game_name),
         ]
 
     def dump_path(self, which="items"):
