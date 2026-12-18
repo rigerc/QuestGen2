@@ -33,11 +33,13 @@ To use automatic mode, change `"mode"` to `"automatic"`; generated FTB Quests ch
 - `includeMinecraft`: include vanilla Minecraft items as a chapter.
 - `ftbQuests`, `boundless`: enable each output target independently.
 - `minimumItemsPerMod`: skip namespaces with fewer matching items.
-- `maxQuestsPerMod`: cap each chapter; `0` means unlimited.
+- `maxQuestsPerMod`: cap generated quests per mod chapter; `0` means unlimited.
 - `excludedMods`: namespace IDs to omit, e.g. `["examplemod", "anothermod"]`.
 
-## Current generation behavior and limitations
+## Generation behavior
 
-Items are grouped by registry namespace, producing one chapter/category per mod namespace. Each selected registered item becomes a simple one-item collection quest. This establishes mod-based chapter organization and supports a guided draft or automatic export workflow.
+Items are grouped by registry namespace, producing one chapter/category per mod namespace. The runtime classifies item IDs into broad families (ores, materials, farming, food, storage, transport, machines, tools, armor, and general items). It groups up to three related items into a quest, applies family-based collection counts, and creates a linear dependency chain within each mod chapter. Quests receive progressively scaled XP rewards. Both FTB Quests SNBT and Boundless JSON receive the same objective, dependency, and XP intent.
 
-The current Java generator does **not** yet infer whether an item is obtainable, analyze recipes, create meaningful progression dependencies, classify boss or endgame tiers, or generate sophisticated rewards. Registered does not mean obtainable. The exported FTB Quests SNBT and Boundless JSON must be validated against the exact versions in the target modpack before production use. The Python pipeline continues to provide the more advanced authoring and validation features.
+Classification is deliberately heuristic: it uses registry path tokens, not recipe proof or semantic mod knowledge. The generator does not yet infer item obtainability, analyze crafting recipes, detect bosses, or build cross-mod progression. Registered does not mean obtainable. Review guided output and validate the generated FTB Quests SNBT and Boundless JSON against the exact versions in the target modpack before production use.
+
+The Python pipeline continues to provide more advanced evidence-based classification, recipe/evidence indexing, repair, and audit features.

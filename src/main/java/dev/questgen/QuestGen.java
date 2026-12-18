@@ -21,22 +21,23 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-/**
- * NeoForge 1.21.1 runtime entry point. Registry namespaces are treated as
- * mod identities, so each namespace receives its own generated chapter.
- */
+/** Runtime quest generator for NeoForge 1.21.1. */
 @Mod(QuestGen.MOD_ID)
 public final class QuestGen {
     public static final String MOD_ID = "questgen";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final int MAX_ITEMS_PER_QUEST = 3;
 
     public QuestGen(IEventBus modBus) {
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
@@ -57,9 +58,9 @@ public final class QuestGen {
         try {
             ExportSummary summary = generate(server);
             success.accept(() -> net.minecraft.network.chat.Component.literal(
-                "QuestGen generated " + summary.items + " collection quests in " + summary.mods
-                    + " mod chapters (" + summary.mode + " mode).\nFTB Quests: " + summary.ftb
-                    + "\nBoundless: " + summary.boundless
+                "QuestGen generated " + summary.quests + " classified quests from " + summary.items
+                    + " items across " + summary.mods + " mod chapters (" + summary.mode + " mode).\nFTB Quests: "
+                    + summary.ftb + "\nBoundless: " + summary.boundless
                     + "\nRegistry snapshot: " + summary.snapshot), false);
             return 1;
         } catch (IOException exception) {
@@ -71,11 +72,8 @@ public final class QuestGen {
     private static ExportSummary generate(MinecraftServer server) throws IOException {
         Path configDir = server.getServerDirectory().resolve("config");
         Path questgenDir = configDir.resolve("questgen");
-        Path settingsPath = questgenDir.resolve("questgen.json");
-        GeneratorConfig config = loadConfig(settingsPath);
-        Path outputRoot = config.mode.equalsIgnoreCase("automatic")
-            ? configDir
-            : questgenDir.resolve("draft");
+        GeneratorConfig config = loadConfig(questgenDir.resolve("questgen.json"));
+        Path outputRoot = config.mode.equalsIgnoreCase("automatic") ? configDir : questgenDir.resolve("draft");
         Path ftbDir = outputRoot.resolve("ftbquests/quests/chapters");
         Path boundlessDir = outputRoot.resolve("boundless/questpacks/questgen-registry");
         Path snapshot = questgenDir.resolve("registry-1.21.1.json");
@@ -89,13 +87,13 @@ public final class QuestGen {
         JsonArray dimensions = new JsonArray();
 
         for (Map.Entry<ResourceLocation, Item> entry : BuiltInRegistries.ITEM.entrySet()) {
-            String id = entry.getKey().toString();
+            String itemId = entry.getKey().toString();
             String namespace = entry.getKey().getNamespace();
-            items.add(id);
+            items.add(itemId);
             if (config.excludedMods.contains(namespace)) continue;
             if (!config.includeMinecraft && namespace.equals("minecraft")) continue;
             itemsByNamespace.computeIfAbsent(namespace, ignored -> new ArrayList<>())
-                .add(new ItemEntry(id, entry.getValue().getDescription().getString()));
+                .add(new ItemEntry(itemId, entry.getValue().getDescription().getString(), classify(itemId)));
         }
         for (Map.Entry<ResourceLocation, Block> entry : BuiltInRegistries.BLOCK.entrySet()) blocks.add(entry.getKey().toString());
         for (Map.Entry<ResourceLocation, EntityType<?>> entry : BuiltInRegistries.ENTITY_TYPE.entrySet()) entities.add(entry.getKey().toString());
@@ -113,10 +111,11 @@ public final class QuestGen {
         Files.writeString(snapshot, GSON.toJson(registry), StandardCharsets.UTF_8);
 
         int questCount = 0;
+        int itemCount = 0;
         int modCount = 0;
         if (config.ftbQuests) Files.createDirectories(ftbDir);
-        if (config.boundless) Files.createDirectories(boundlessDir);
         if (config.boundless) {
+            Files.createDirectories(boundlessDir);
             JsonObject metadata = new JsonObject();
             JsonObject pack = new JsonObject();
             pack.addProperty("pack_format", 0);
@@ -128,16 +127,20 @@ public final class QuestGen {
             writeJson(boundlessDir.resolve("boundless/pack.json"), metadata);
         }
 
-        for (Map.Entry<String, List<ItemEntry>> group : itemsByNamespace.entrySet()) {
-            String namespace = group.getKey();
-            List<ItemEntry> entries = group.getValue();
-            entries.sort(Comparator.comparing(ItemEntry::id));
+        for (Map.Entry<String, List<ItemEntry>> mod : itemsByNamespace.entrySet()) {
+            String namespace = mod.getKey();
+            List<ItemEntry> entries = mod.getValue();
+            entries.sort(Comparator.comparingInt((ItemEntry item) -> item.kind().order).thenComparing(ItemEntry::id));
             if (entries.size() < config.minimumItemsPerMod) continue;
-            if (config.maxQuestsPerMod > 0 && entries.size() > config.maxQuestsPerMod)
-                entries = new ArrayList<>(entries.subList(0, config.maxQuestsPerMod));
+
+            List<QuestGroup> planned = groupItems(entries);
+            if (config.maxQuestsPerMod > 0 && planned.size() > config.maxQuestsPerMod)
+                planned = new ArrayList<>(planned.subList(0, config.maxQuestsPerMod));
+            if (planned.isEmpty()) continue;
+
             String categoryId = safe(namespace);
-            String subcategoryId = "registered-items-" + categoryId;
-            String icon = entries.isEmpty() ? "minecraft:book" : entries.get(0).id();
+            String subcategoryId = "items-" + categoryId;
+            String icon = planned.get(0).items().get(0).id();
 
             if (config.boundless) {
                 JsonObject category = new JsonObject();
@@ -152,7 +155,7 @@ public final class QuestGen {
                 JsonObject subcategory = new JsonObject();
                 subcategory.addProperty("id", subcategoryId);
                 subcategory.addProperty("category", categoryId);
-                subcategory.addProperty("name", "Items");
+                subcategory.addProperty("name", "Progression");
                 subcategory.addProperty("icon", icon);
                 subcategory.addProperty("order", 0);
                 subcategory.addProperty("default_open", true);
@@ -162,55 +165,152 @@ public final class QuestGen {
             StringBuilder ftbChapter = new StringBuilder();
             ftbChapter.append("{\n  title: ").append(snbt(namespace)).append("\n  icon: ")
                 .append(snbt(icon)).append("\n  quests: [\n");
-            int index = 0;
-            for (ItemEntry item : entries) {
-                String questId = id(namespace + "|" + item.id() + "|quest");
-                String taskId = id(namespace + "|" + item.id() + "|task");
-                String title = item.display().isBlank() ? item.id() : item.display();
+            String previousQuestId = null;
+
+            for (int index = 0; index < planned.size(); index++) {
+                QuestGroup group = planned.get(index);
+                String seed = namespace + "|" + group.kind().name() + "|" + group.items().get(0).id() + "|" + index;
+                String questId = id(seed + "|quest");
+                String title = groupTitle(group);
+                String description = groupDescription(group);
+                String questIcon = group.items().get(0).id();
+                int count = targetCount(group.kind());
+                int xp = Math.min(20 + (index + 1) * 15, 300);
 
                 if (config.boundless) {
                     JsonObject quest = new JsonObject();
                     quest.addProperty("id", questId);
                     quest.addProperty("name", title);
-                    quest.addProperty("icon", item.id());
-                    quest.addProperty("description", "Collect " + title + ".");
+                    quest.addProperty("icon", questIcon);
+                    quest.addProperty("description", description);
                     quest.addProperty("category", categoryId);
                     quest.addProperty("sub-category", subcategoryId);
                     quest.addProperty("optional", false);
                     quest.addProperty("repeatable", false);
                     quest.addProperty("auto_complete", false);
-                    JsonObject target = new JsonObject();
-                    target.addProperty("collect", item.id());
-                    target.addProperty("count", 1);
+                    if (previousQuestId != null) {
+                        JsonArray dependencies = new JsonArray();
+                        dependencies.add(previousQuestId);
+                        quest.add("dependencies", dependencies);
+                    }
                     JsonArray targets = new JsonArray();
-                    targets.add(target);
+                    for (ItemEntry item : group.items()) {
+                        JsonObject target = new JsonObject();
+                        target.addProperty("collect", item.id());
+                        target.addProperty("count", count);
+                        targets.add(target);
+                    }
                     JsonObject completion = new JsonObject();
                     completion.add("complete", targets);
                     quest.add("completion", completion);
+                    JsonObject reward = new JsonObject();
+                    reward.addProperty("exp", "points");
+                    reward.addProperty("count", xp);
+                    quest.add("reward", reward);
                     writeJson(boundlessDir.resolve("data/" + safe(namespace) + "/quests/"
-                        + subcategoryId + "-" + String.format("%05d", index) + "-" + safe(item.id()) + ".json"), quest);
+                        + subcategoryId + "-" + String.format("%05d", index) + "-" + safe(group.items().get(0).id()) + ".json"), quest);
                 }
 
                 if (config.ftbQuests) {
                     if (index > 0) ftbChapter.append(",\n");
                     ftbChapter.append("    {\n      id: ").append(snbt(questId))
                         .append("\n      title: ").append(snbt(title))
-                        .append("\n      icon: ").append(snbt(item.id()))
-                        .append("\n      description: ").append(snbt("Collect " + title + "."))
-                        .append("\n      tasks: [{ id: ").append(snbt(taskId))
-                        .append(" item: ").append(snbt(item.id()))
-                        .append(" type: \"item\" }]\n    }");
+                        .append("\n      icon: ").append(snbt(questIcon))
+                        .append("\n      description: ").append(snbt(description))
+                        .append("\n      x: ").append(index % 5).append(".0d")
+                        .append("\n      y: ").append(index / 5).append(".0d");
+                    if (previousQuestId != null) {
+                        ftbChapter.append("\n      dependencies: [").append(snbt(previousQuestId)).append("]");
+                    }
+                    ftbChapter.append("\n      tasks: [");
+                    for (int taskIndex = 0; taskIndex < group.items().size(); taskIndex++) {
+                        if (taskIndex > 0) ftbChapter.append(", ");
+                        ItemEntry item = group.items().get(taskIndex);
+                        ftbChapter.append("{ id: ").append(snbt(id(seed + "|task|" + item.id())))
+                            .append(" item: ").append(snbt(item.id()))
+                            .append(" count: ").append(count).append("L type: \"item\" }");
+                    }
+                    ftbChapter.append("]\n      rewards: [{ id: ").append(snbt(id(seed + "|reward")))
+                        .append(" type: \"xp\" xp: ").append(xp).append(" }]\n    }");
                 }
-                index++;
+                previousQuestId = questId;
                 questCount++;
+                itemCount += group.items().size();
             }
+
             if (config.ftbQuests) {
                 ftbChapter.append("\n  ]\n}\n");
                 Files.writeString(ftbDir.resolve("questgen_" + categoryId + ".snbt"), ftbChapter, StandardCharsets.UTF_8);
             }
             modCount++;
         }
-        return new ExportSummary(questCount, modCount, config.mode, ftbDir, boundlessDir, snapshot);
+        return new ExportSummary(questCount, itemCount, modCount, config.mode, ftbDir, boundlessDir, snapshot);
+    }
+
+    private static List<QuestGroup> groupItems(List<ItemEntry> items) {
+        List<QuestGroup> groups = new ArrayList<>();
+        List<ItemEntry> current = new ArrayList<>();
+        ItemKind kind = null;
+        for (ItemEntry item : items) {
+            if (kind != item.kind() || current.size() >= MAX_ITEMS_PER_QUEST) {
+                if (!current.isEmpty()) groups.add(new QuestGroup(kind, List.copyOf(current)));
+                current.clear();
+                kind = item.kind();
+            }
+            current.add(item);
+        }
+        if (!current.isEmpty()) groups.add(new QuestGroup(kind, List.copyOf(current)));
+        return groups;
+    }
+
+    private static ItemKind classify(String id) {
+        String path = id.substring(id.indexOf(':') + 1).toLowerCase();
+        if (matches(path, "ore", "raw_", "_raw", "cluster")) return ItemKind.ORE;
+        if (matches(path, "ingot", "nugget", "gem", "dust", "plate", "sheet", "crystal", "alloy")) return ItemKind.MATERIAL;
+        if (matches(path, "machine", "generator", "furnace", "crusher", "press", "assembler", "smelter")) return ItemKind.MACHINE;
+        if (matches(path, "sword", "pickaxe", "axe", "shovel", "hoe", "hammer", "drill", "bow", "crossbow")) return ItemKind.TOOL;
+        if (matches(path, "helmet", "chestplate", "leggings", "boots", "armor")) return ItemKind.ARMOR;
+        if (matches(path, "seed", "sapling", "crop", "fertilizer", "compost")) return ItemKind.FARMING;
+        if (matches(path, "food", "bread", "stew", "pie", "sandwich", "meat", "fruit", "vegetable")) return ItemKind.FOOD;
+        if (matches(path, "cable", "pipe", "conduit", "duct", "wire", "transport")) return ItemKind.TRANSFER;
+        if (matches(path, "block", "crate", "barrel", "drawer", "chest")) return ItemKind.STORAGE;
+        return ItemKind.GENERAL;
+    }
+
+    private static boolean matches(String path, String... tokens) {
+        for (String token : tokens) if (path.contains(token)) return true;
+        return false;
+    }
+
+    private static int targetCount(ItemKind kind) {
+        return switch (kind) {
+            case ORE, TRANSFER -> 8;
+            case MATERIAL -> 6;
+            case FARMING, FOOD -> 4;
+            case STORAGE -> 2;
+            default -> 1;
+        };
+    }
+
+    private static String groupTitle(QuestGroup group) {
+        String label = switch (group.kind()) {
+            case ORE -> "Gather ores";
+            case MATERIAL -> "Gather materials";
+            case MACHINE -> "Build machines";
+            case TOOL -> "Craft tools";
+            case ARMOR -> "Craft equipment";
+            case FARMING -> "Grow resources";
+            case FOOD -> "Prepare provisions";
+            case TRANSFER -> "Set up transport";
+            case STORAGE -> "Build storage";
+            case GENERAL -> "Collect items";
+        };
+        return label + " (" + group.items().size() + ")";
+    }
+
+    private static String groupDescription(QuestGroup group) {
+        String names = String.join(", ", group.items().stream().map(ItemEntry::display).toList());
+        return "Collect " + targetCount(group.kind()) + " of each: " + names + ".";
     }
 
     private static GeneratorConfig loadConfig(Path path) throws IOException {
@@ -234,13 +334,25 @@ public final class QuestGen {
     }
 
     private static String id(String seed) {
-        long value = Integer.toUnsignedLong(seed.hashCode()) & 0x7fffffffL;
-        return String.format("%016X", value);
+        try {
+            byte[] digest = MessageDigest.getInstance("MD5").digest(seed.getBytes(StandardCharsets.UTF_8));
+            long value = Long.parseUnsignedLong(HexFormat.of().formatHex(digest, 0, 8), 16) & Long.MAX_VALUE;
+            return String.format("%016X", value);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("MD5 is required by the Java runtime", exception);
+        }
     }
 
     private static String snbt(String value) {
         return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"")
-            .replace("\n", "\\n").replace("\r", "") + "\"";
+            .replace("&", "\\&").replace("\n", "\\n").replace("\r", "") + "\"";
+    }
+
+    private enum ItemKind {
+        ORE(0), MATERIAL(1), FARMING(2), FOOD(3), STORAGE(4), TRANSFER(5),
+        MACHINE(6), TOOL(7), ARMOR(8), GENERAL(9);
+        private final int order;
+        ItemKind(int order) { this.order = order; }
     }
 
     private static final class GeneratorConfig {
@@ -261,6 +373,7 @@ public final class QuestGen {
         }
     }
 
-    private record ItemEntry(String id, String display) {}
-    private record ExportSummary(int items, int mods, String mode, Path ftb, Path boundless, Path snapshot) {}
+    private record ItemEntry(String id, String display, ItemKind kind) {}
+    private record QuestGroup(ItemKind kind, List<ItemEntry> items) {}
+    private record ExportSummary(int quests, int items, int mods, String mode, Path ftb, Path boundless, Path snapshot) {}
 }
