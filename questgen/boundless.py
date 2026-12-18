@@ -66,7 +66,7 @@ def _target(task):
         amount = max(1, _number(task.get("xp", task.get("count", 1))))
         return {"xp": "points", "count": amount}
     if kind == "levelup_level":
-        return {"levelup_level": str(_number(task.get("level", task.get("count", 1))))}
+        return {"levelup_level": _number(task.get("level", task.get("count", 1)))}
     mapping = fields.get(kind)
     if not mapping:
         return None
@@ -347,6 +347,7 @@ def export(pack, write=False):
             json.dump(metadata, handle, ensure_ascii=False, indent=2)
             handle.write("\n")
 
+        backup = None
         if os.path.exists(target):
             old_meta = os.path.join(target, "boundless", "pack.json")
             try:
@@ -359,8 +360,17 @@ def export(pack, write=False):
                 raise FileExistsError(
                     f"refusing to overwrite an unmanaged Boundless questpack: {target}"
                 )
-            shutil.rmtree(target)
-        os.replace(stage, target)
+            backup = tempfile.mkdtemp(prefix=f".{pack_name}.backup-", dir=parent)
+            os.rmdir(backup)
+            os.replace(target, backup)
+        try:
+            os.replace(stage, target)
+        except OSError:
+            if backup and os.path.exists(backup) and not os.path.exists(target):
+                os.replace(backup, target)
+            raise
+        if backup and os.path.exists(backup):
+            shutil.rmtree(backup)
     finally:
         if os.path.isdir(stage):
             shutil.rmtree(stage, ignore_errors=True)
