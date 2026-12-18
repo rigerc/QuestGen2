@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.IEventBus;
@@ -86,6 +87,8 @@ public final class QuestGen {
         JsonArray entities = new JsonArray();
         JsonArray biomes = new JsonArray();
         JsonArray dimensions = new JsonArray();
+        JsonArray recipes = new JsonArray();
+        Map<String, Integer> recipeCounts = new TreeMap<>();
 
         for (Map.Entry<ResourceLocation, Item> entry : BuiltInRegistries.ITEM.entrySet()) {
             String itemId = entry.getKey().toString();
@@ -94,7 +97,36 @@ public final class QuestGen {
             if (config.excludedMods.contains(namespace)) continue;
             if (!config.includeMinecraft && namespace.equals("minecraft")) continue;
             itemsByNamespace.computeIfAbsent(namespace, ignored -> new ArrayList<>())
-                .add(new ItemEntry(itemId, entry.getValue().getDescription().getString(), classify(itemId)));
+                .add(new ItemEntry(itemId, entry.getValue().getDescription().getString(), classify(itemId), 0));
+        }
+        for (var holder : server.getRecipeManager().getRecipes()) {
+            var recipe = holder.value();
+            ItemStack result = recipe.getResultItem(server.registryAccess());
+            if (result.isEmpty()) continue;
+            String resultId = BuiltInRegistries.ITEM.getKey(result.getItem()).toString();
+            recipeCounts.merge(resultId, 1, Integer::sum);
+
+            JsonObject recipeRecord = new JsonObject();
+            recipeRecord.addProperty("id", holder.id().toString());
+            recipeRecord.addProperty("result", resultId);
+            recipeRecord.addProperty("result_count", result.getCount());
+            JsonArray ingredients = new JsonArray();
+            for (var ingredient : recipe.getIngredients()) {
+                JsonArray alternatives = new JsonArray();
+                for (ItemStack stack : ingredient.getItems()) {
+                    if (!stack.isEmpty()) alternatives.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                }
+                ingredients.add(alternatives);
+            }
+            recipeRecord.add("ingredients", ingredients);
+            recipes.add(recipeRecord);
+        }
+        for (Map.Entry<String, List<ItemEntry>> group : itemsByNamespace.entrySet()) {
+            List<ItemEntry> enriched = new ArrayList<>();
+            for (ItemEntry item : group.getValue()) {
+                enriched.add(new ItemEntry(item.id(), item.display(), item.kind(), recipeCounts.getOrDefault(item.id(), 0)));
+            }
+            group.setValue(enriched);
         }
         for (Map.Entry<ResourceLocation, Block> entry : BuiltInRegistries.BLOCK.entrySet()) blocks.add(entry.getKey().toString());
         for (Map.Entry<ResourceLocation, EntityType<?>> entry : BuiltInRegistries.ENTITY_TYPE.entrySet()) entities.add(entry.getKey().toString());
@@ -108,6 +140,7 @@ public final class QuestGen {
         registry.add("entities", entities);
         registry.add("biomes", biomes);
         registry.add("dimensions", dimensions);
+        registry.add("recipes", recipes);
         Files.createDirectories(snapshot.getParent());
         Files.writeString(snapshot, GSON.toJson(registry), StandardCharsets.UTF_8);
 
@@ -314,7 +347,10 @@ public final class QuestGen {
     }
 
     private static String groupDescription(QuestGroup group) {
-        String names = String.join(", ", group.items().stream().map(ItemEntry::display).toList());
+        String names = String.join(", ", group.items().stream().map(item -> {
+            String recipeNote = item.recipeCount() == 0 ? "" : " (" + item.recipeCount() + " recipe(s))";
+            return item.display() + recipeNote;
+        }).toList());
         return "Collect " + targetCount(group.kind()) + " of each: " + names + ".";
     }
 
@@ -396,7 +432,7 @@ public final class QuestGen {
         }
     }
 
-    private record ItemEntry(String id, String display, ItemKind kind) {}
+    private record ItemEntry(String id, String display, ItemKind kind, int recipeCount) {}
     private record QuestGroup(ItemKind kind, List<ItemEntry> items) {}
     private record ExportSummary(int quests, int items, int mods, String mode, Path ftb, Path boundless, Path snapshot) {}
 }
