@@ -35,6 +35,32 @@ class GraphTests(unittest.TestCase):
         self.assertIn(("quest:0001", "reward:r001", "has_reward"), edges)
         self.assertIn(("quest:0001", "quest:0002", "prerequisite"), edges)
 
+
+    def test_boundless_graph_maps_hierarchy_objectives_and_dependencies(self):
+        result = graph.build_boundless_graph(
+            [{"id": "tech", "name": "Technology"}],
+            [{"id": "mek", "category": "tech", "name": "Mekanism"}],
+            [
+                {"id": "q1", "name": "Collect iron", "category": "tech",
+                 "sub-category": "mek",
+                 "completion": {"complete": [{"collect": "minecraft:iron_ingot", "count": 4}]},
+                 "reward": {"items": [{"item": "minecraft:bread", "count": 1}]}},
+                {"id": "q2", "name": "Build", "sub-category": "mek",
+                 "dependencies": ["q1"], "incompatible_dependencies": ["q3"]},
+                {"id": "q3", "name": "Alternate", "sub-category": "mek"},
+            ])
+        nodes = {node["id"]: node for node in result["nodes"]}
+        edges = {(edge["source"], edge["target"], edge["type"])
+                 for edge in result["edges"]}
+        self.assertEqual(result["graph_type"], "boundless")
+        self.assertEqual(nodes["objective:q1:0"]["source_type"], "collect")
+        self.assertIn(("category:tech", "subcategory:mek", "contains"), edges)
+        self.assertIn(("subcategory:mek", "quest:q1", "contains"), edges)
+        self.assertIn(("quest:q1", "objective:q1:0", "has_objective"), edges)
+        self.assertIn(("quest:q1", "quest:q2", "prerequisite"), edges)
+        self.assertIn(("quest:q3", "quest:q2", "incompatible"), edges)
+        self.assertIn(("quest:q1", "reward:q1", "has_reward"), edges)
+
     def test_missing_dependency_is_not_emitted(self):
         result = graph.build_graph({
             "one": {"quests": [{"id": "q1", "dependencies": ["missing"]}]}})
