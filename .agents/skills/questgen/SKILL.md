@@ -49,7 +49,13 @@ py questgen.py index
 py questgen.py dump
 ```
 
-The registry dump workflow requires launching the modpack and loading a single-player world after installing the KubeJS dump script, then collecting it:
+The live registry dump is provided by the native QuestGen2 NeoForge 1.21.1 mod; do not install or run a KubeJS dump script. Install the mod on the target server, start the world/server, and let its automatic startup export complete. An operator can trigger or refresh it with:
+
+```text
+/questgen dump
+```
+
+The mod displays export progress in a boss bar and writes the five compatibility JSON files to `<instance>/kubejs/exported/`. The `kubejs/exported` directory is retained as a hand-off path for the existing Python collector; it does not mean KubeJS is required. Collect the mod-produced files into QuestGen pack state with:
 
 ```bash
 py questgen.py dump --collect
@@ -107,8 +113,9 @@ py scripts/ai_agent_pipeline.py --pack "<path-to-instance>"
 Use `python3` instead of `py` on Linux/macOS. The script runs these stages
 in order:
 
-1. Collects the five KubeJS registry export files from
-   `<instance>/kubejs/exported/` into the selected pack's QuestGen state.
+1. Collects the five registry compatibility files produced by the native
+   NeoForge mod from `<instance>/kubejs/exported/` into the selected pack's
+   QuestGen state. No KubeJS script or KubeJS installation is required.
 2. Rebuilds the Python mod/item evidence index.
 3. Runs `questgen.py all --write` to generate/update the FTB Quests book.
 4. Runs `questgen/agent_graph.py` against the NeoForge recipe snapshot and
@@ -119,20 +126,25 @@ in order:
 ### Preconditions and outputs
 
 - The target instance must be registered or passed through `--pack`.
-- Install the QuestGen2 NeoForge 1.21.1 mod and start the target server so its
-  registry/recipe snapshot is exported to
+- Install the QuestGen2 NeoForge 1.21.1 mod on the target server and start the
+  server/world. The mod automatically exports live registry data and displays
+  progress in a boss bar. The recipe/registry snapshot is written to
   `<instance>/config/questgen/registry-1.21.1.json`.
-- The live compatibility exports must exist in
+- For a manual refresh, an operator runs `/questgen dump`.
+- The mod itself writes the five compatibility exports to
   `<instance>/kubejs/exported/`: `items.json`, `item_tags.json`,
-  `entities.json`, `biomes.json`, and `dimensions.json`.
+  `entities.json`, `biomes.json`, and `dimensions.json`. This is a legacy
+  output directory used by the Python collector, not a KubeJS dependency.
 - FTB Quests chapter files must exist under the pack's configured chapters
   directory.
 - The graph output defaults to
   `packs/<pack-slug>/agent/questgen-graph.json`.
 
 If registry exports are missing, do not fabricate them or silently substitute
-the recipe snapshot for the five KubeJS files. Tell the user to start the
-NeoForge server and run `/questgen dump` as an operator, then retry.
+the recipe snapshot for the five compatibility JSON files. Tell the user to
+install/start the NeoForge mod, wait for its automatic export, or ask an
+operator to run `/questgen dump`, then retry. Do not instruct the user to
+install KubeJS or copy/run a KubeJS script.
 
 ### Safe modes and options
 
@@ -149,7 +161,7 @@ py scripts/ai_agent_pipeline.py --pack "<path-to-instance>" --no-generate
 Other supported switches:
 
 - `--dry-run`: print stages and paths without running them.
-- `--no-collect`: skip copying the five KubeJS JSON exports into pack state.
+- `--no-collect`: skip copying the five mod-produced compatibility JSON exports into pack state.
 - `--no-index`: skip rebuilding the Python evidence index.
 - `--no-generate`: do not run `questgen.py all --write`; graph the current
   chapter files.
@@ -157,8 +169,8 @@ Other supported switches:
 - `--chapters <path>`: override the FTB chapter directory.
 - `--output <path>`: override the AI graph JSON destination.
 
-Use `--no-collect` only when the compatibility dumps are already collected
-or intentionally do not need refreshing. Use `--no-index` only when the
+Use `--no-collect` only when the NeoForge mod's compatibility dumps are
+already collected or intentionally do not need refreshing. Use `--no-index` only when the
 existing evidence index is known to be current. Do not combine assumptions
 about freshness with a claim that the output reflects the latest modpack.
 
