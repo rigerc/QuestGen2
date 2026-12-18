@@ -160,6 +160,13 @@ so an unobtainable one there is the point rather than a fault.
 The evidence index is inference. A dump of the live registry is not, so a pass
 against it is what makes the item ids certain. On a pack with KubeJS:
 
+For NeoForge 1.21.1, use the native mod in [`neoforge-dump/`](neoforge-dump/README.md)
+instead of installing the temporary KubeJS script. It exports the same five
+JSON files automatically after server startup, shows stage progress in a boss
+bar, and supports an operator refresh with `/questgen dump`. The output stays
+under `kubejs/exported/` so the existing `questgen dump --collect` workflow
+can consume it unchanged.
+
 1. `python3 questgen.py dump` - installs a throwaway script into
    `kubejs/server_scripts/`.
 2. Launch the pack and load a **single-player** world. `ServerEvents.loaded`
