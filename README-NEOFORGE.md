@@ -25,7 +25,7 @@ On first run, QuestGen creates `config/questgen/questgen.json`. Defaults use **g
 - `config/questgen/draft/ftbquests/quests/chapters/`
 - `config/questgen/draft/boundless/questpacks/questgen-registry/`
 
-To use automatic mode, change `"mode"` to `"automatic"`; generated FTB Quests chapters are then written to `config/ftbquests/quests/chapters/`, and Boundless data to `config/boundless/questpacks/questgen-registry/`. Back up existing quest data before using automatic mode. Restart the server after changing configuration.
+To use automatic mode, change `"mode"` to `"automatic"`; generated FTB Quests chapters are then written to `config/ftbquests/quests/chapters/`, and Boundless data to `config/boundless/questpacks/questgen-registry/`. Back up existing quest data before using automatic mode. The configuration is read each time `/questgen generate` runs; no restart is required after editing it.
 
 ## Configuration
 
