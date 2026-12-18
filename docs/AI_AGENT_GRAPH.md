@@ -6,8 +6,11 @@ formats; this graph is the interchange representation.
 
 ## Generate
 
-After running `/questgen generate` on the NeoForge 1.21.1 server, run from
-the repository root:
+For the full automated workflow (collect live registry exports, rebuild the Python index, generate FTB quests, create this graph, and validate it), use [the end-to-end pipeline](AI_AGENT_PIPELINE.md):
+
+    python3 scripts/ai_agent_pipeline.py --pack /path/to/instance
+
+The low-level graph-only command remains available. After the NeoForge 1.21.1 server has exported its recipe snapshot and the FTB chapters exist, run from the repository root:
 
     python questgen/agent_graph.py --snapshot config/questgen/registry-1.21.1.json --chapters config/ftbquests/quests/chapters --output config/questgen/agent/questgen-graph.json
 
