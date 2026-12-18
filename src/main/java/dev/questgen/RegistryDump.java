@@ -117,9 +117,13 @@ public final class RegistryDump {
         DumpProgress progress = new DumpProgress(server);
         activeProgress = progress;
         long started = System.nanoTime();
+        Path output = server.getServerDirectory().resolve("kubejs").resolve("exported");
+        boolean captureMode = Boolean.getBoolean("questgen.capture.exit");
+        boolean succeeded = false;
+        String summary = "";
         try {
-            Path output = server.getServerDirectory().resolve("kubejs").resolve("exported");
             Files.createDirectories(output);
+            Files.deleteIfExists(output.resolve("questgen-capture.json"));
 
             progress.stage("Exporting registered items", 0.03f);
             JsonObject items = dumpItems(progress);
@@ -139,20 +143,55 @@ public final class RegistryDump {
             write(output, "biomes.json", worldData.biomes());
 
             long seconds = (System.nanoTime() - started) / 1_000_000_000L;
-            String summary = "QuestGen dump complete: " + items.size() + " items, "
+            summary = "QuestGen dump complete: " + items.size() + " items, "
                 + itemTags.size() + " item tags, " + entities.size() + " mobs, "
                 + worldData.biomes().size() + " biomes, " + worldData.dimensions().size()
                 + " dimensions. Files: " + output + " (" + seconds + "s)";
             LOGGER.info(summary);
             if (commandFeedback != null) commandFeedback.accept(Component.literal(summary));
             progress.complete("QuestGen registry dump complete");
+            succeeded = true;
+            writeCaptureMarker(output, true, summary);
         } catch (Exception exception) {
             LOGGER.error("QuestGen registry dump failed", exception);
-            if (commandFailure != null) commandFailure.accept(Component.literal("QuestGen dump failed: " + exception.getMessage()));
+            summary = "QuestGen registry dump failed: " + exception.getMessage();
+            if (commandFailure != null) commandFailure.accept(Component.literal(summary));
             progress.fail("QuestGen registry dump failed");
+            try {
+                writeCaptureMarker(output, false, summary);
+            } catch (IOException markerException) {
+                LOGGER.error("Could not write QuestGen capture failure marker", markerException);
+            }
         } finally {
             progress.close();
             activeProgress = null;
+        }
+        // Capture mode is opt-in and intended for an externally supervised
+        // dedicated server. Normal integrated and dedicated servers keep running.
+        if (captureMode) {
+            LOGGER.info("QuestGen headless capture finished (success={}); stopping dedicated server.", succeeded);
+            server.halt(false);
+        }
+    }
+
+    private static void writeCaptureMarker(Path output, boolean success, String summary) throws IOException {
+        JsonObject marker = new JsonObject();
+        marker.addProperty("success", success);
+        marker.addProperty("completed_at", java.time.Instant.now().toString());
+        marker.addProperty("summary", summary);
+        marker.addProperty("items_file", "items.json");
+        marker.addProperty("item_tags_file", "item_tags.json");
+        marker.addProperty("entities_file", "entities.json");
+        marker.addProperty("dimensions_file", "dimensions.json");
+        marker.addProperty("biomes_file", "biomes.json");
+        Path target = output.resolve("questgen-capture.json");
+        Path temporary = output.resolve("questgen-capture.json.tmp");
+        Files.writeString(temporary, GSON.toJson(marker) + System.lineSeparator(), StandardCharsets.UTF_8);
+        try {
+            Files.move(temporary, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+            Files.move(temporary, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
