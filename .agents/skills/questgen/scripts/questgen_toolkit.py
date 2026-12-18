@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import shutil
 from collections import Counter
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -157,6 +158,58 @@ def cmd_boundless(args):
     return 0
 
 
+def find_riven():
+    """Find the Riven executable, including the Windows console build."""
+    candidates = ("riven", "riven.com") if os.name == "nt" else ("riven",)
+    for candidate in candidates:
+        found = shutil.which(candidate)
+        if found:
+            return found
+    return None
+
+
+def find_riven_project(start: Path):
+    """Return the nearest directory containing riven.json, if any."""
+    current = start.expanduser().resolve()
+    if current.is_file():
+        current = current.parent
+    for directory in (current, *current.parents):
+        if (directory / "riven.json").is_file():
+            return directory
+    return None
+
+
+def cmd_riven(args):
+    executable = find_riven()
+    if not executable:
+        print("ERROR: Riven was not found on PATH. Install Riven Launcher and enable its command-line component.", file=sys.stderr)
+        return 127
+
+    mode = args.mode
+    project = find_riven_project(Path(args.directory)) if args.directory else find_riven_project(Path.cwd())
+    if mode == "auto":
+        mode = "test" if project else "open"
+
+    if mode == "open":
+        print("Opening the Riven desktop launcher.")
+        return subprocess.run([executable], cwd=ROOT).returncode
+
+    if mode == "instance":
+        print("Opening Riven Launcher. Select the existing modpack instance in the launcher UI.")
+        print("Riven's documented CLI does not expose a general command to launch an arbitrary installed client instance.")
+        return subprocess.run([executable], cwd=ROOT).returncode
+
+    if mode == "test":
+        if not project:
+            print("ERROR: no riven.json found in the selected directory or its parents; run from a Riven pack project, or use --mode open/instance.", file=sys.stderr)
+            return 2
+        print(f"Starting the Riven pack development test workflow from: {project}")
+        return subprocess.run([executable, "test"], cwd=project).returncode
+
+    print(f"ERROR: unsupported Riven mode: {mode}", file=sys.stderr)
+    return 2
+
+
 def cmd_qa(args):
     failures = 0
     if args.tests:
@@ -186,6 +239,10 @@ def main():
     p = sub.add_parser("check-boundless", help="validate generated Boundless JSON and references")
     p.add_argument("--pack")
     p.set_defaults(func=cmd_boundless)
+    p = sub.add_parser("riven", help="open Riven, select an installed instance, or test a Riven pack project")
+    p.add_argument("--mode", choices=("auto", "open", "instance", "test"), default="auto")
+    p.add_argument("--directory", help="directory to search for riven.json (test mode/auto detection)")
+    p.set_defaults(func=cmd_riven)
     p = sub.add_parser("qa", help="run selected tests, syntax checks, and diff whitespace checks")
     p.add_argument("--tests", action="store_true")
     p.add_argument("--syntax", action="store_true")
