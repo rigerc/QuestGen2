@@ -60,3 +60,14 @@ python3 questgen.py dump --collect
 ```
 
 The automatic registry export does not automatically run quest generation. See [docs/NEOFORGE_REGISTRY_DUMP.md](docs/NEOFORGE_REGISTRY_DUMP.md) for the exported fields, file layout, collector workflow, and operational limitations.
+
+
+## Full AI-agent workflow
+
+To collect the registry exports, rebuild the Python evidence index, generate/update FTB quests, create the provenance-rich progression DAG, and validate the output in one run:
+
+```bash
+python3 scripts/ai_agent_pipeline.py --pack /path/to/instance
+```
+
+This full pipeline updates generated FTB quest content. To build the agent graph from the current questbook without regeneration, add `--no-generate`. See [docs/AI_AGENT_PIPELINE.md](docs/AI_AGENT_PIPELINE.md) for all stages, switches, outputs, and graph limitations.
