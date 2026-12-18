@@ -27,12 +27,12 @@ JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Dquestgen.capture.e
 
 The mod automatically waits for server startup and exports:
 
-- `kubejs/exported/items.json`
-- `kubejs/exported/item_tags.json`
-- `kubejs/exported/entities.json`
-- `kubejs/exported/dimensions.json`
-- `kubejs/exported/biomes.json`
-- `kubejs/exported/questgen-capture.json` (completion marker)
+- `config/questgen/registry-export/items.json`
+- `config/questgen/registry-export/item_tags.json`
+- `config/questgen/registry-export/entities.json`
+- `config/questgen/registry-export/dimensions.json`
+- `config/questgen/registry-export/biomes.json`
+- `config/questgen/registry-export/questgen-capture.json` (completion marker)
 
 The marker is written only after all five export files have been written. Check `success: true`; a process exit alone is not proof of success. In capture mode, QuestGen2 stops the server after success or failure. Without the JVM property, the server remains running as usual.
 
