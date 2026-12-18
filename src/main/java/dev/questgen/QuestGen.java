@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
@@ -96,8 +97,8 @@ public final class QuestGen {
         Map<String, Integer> recipeCounts = new TreeMap<>();
 
         for (Map.Entry<ResourceLocation, Item> entry : BuiltInRegistries.ITEM.entrySet()) {
-            String itemId = entry.getKey().toString();
-            String namespace = entry.getKey().getNamespace();
+            String itemId = entry.getKey().location().toString();
+            String namespace = entry.getKey().location().getNamespace();
             items.add(itemId);
             if (config.excludedMods.contains(namespace)) continue;
             if (!config.includeMinecraft && namespace.equals("minecraft")) continue;
@@ -133,9 +134,9 @@ public final class QuestGen {
             }
             group.setValue(enriched);
         }
-        for (Map.Entry<ResourceLocation, Block> entry : BuiltInRegistries.BLOCK.entrySet()) blocks.add(entry.getKey().toString());
-        for (Map.Entry<ResourceLocation, EntityType<?>> entry : BuiltInRegistries.ENTITY_TYPE.entrySet()) entities.add(entry.getKey().toString());
-        for (Map.Entry<ResourceLocation, Biome> entry : BuiltInRegistries.BIOME.entrySet()) biomes.add(entry.getKey().toString());
+        for (var entry : BuiltInRegistries.BLOCK.entrySet()) blocks.add(entry.getKey().location().toString());
+        for (var entry : BuiltInRegistries.ENTITY_TYPE.entrySet()) entities.add(entry.getKey().location().toString());
+        for (var entry : server.registryAccess().registryOrThrow(Registries.BIOME).entrySet()) biomes.add(entry.getKey().location().toString());
         for (var level : server.getAllLevels()) dimensions.add(level.dimension().location().toString());
 
         registry.addProperty("minecraft", "1.21.1");
