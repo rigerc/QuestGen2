@@ -454,6 +454,8 @@ so all dependency lines draw. Access is controlled by `progression_mode` in
 
 ## AI-agent graph export
 
+Run the complete collect → index → generate → graph → validate workflow with one command: `py scripts/ai_agent_pipeline.py --pack <instance-path>`. It writes a provenance-rich DAG to `packs/<pack-slug>/agent/questgen-graph.json`. This full pipeline updates generated FTB quest content; use `--no-generate` to analyze the current book without regenerating it. See [Full AI-agent pipeline](docs/AI_AGENT_PIPELINE.md) for prerequisites, stages, options, and limitations.
+
 For the full JSON contract, node/edge definitions, examples, and agent integration guidance, see [Quest graph export documentation](docs/QUEST_GRAPH_EXPORT.md).
 
 Export the current FTB Quests book as a deterministic JSON graph for AI agents and other tooling:
