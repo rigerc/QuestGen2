@@ -10,7 +10,7 @@ import subprocess
 import sys
 from collections import Counter
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 CLI = ROOT / "questgen.py"
 
 
