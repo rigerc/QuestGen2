@@ -9,12 +9,35 @@ Every command takes `--pack <path-or-slug>`; without one it uses the pack set
 by `use`, or works it out from the current directory. `questgen.py packs`
 lists what it knows about.
 """
-import os, shutil, sys
+import os, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "questgen"))
 
 import config  # noqa: E402
+
+_OUTPUT_FORMAT = "ftb"
+
+
+def _take_format_flag():
+    global _OUTPUT_FORMAT
+    i = 1
+    while i < len(sys.argv):
+        arg = sys.argv[i]
+        if arg == "--format":
+            if i + 1 >= len(sys.argv):
+                sys.exit("--format requires ftb or boundless")
+            value = sys.argv[i + 1].lower()
+            del sys.argv[i:i + 2]
+        elif arg.startswith("--format="):
+            value = arg.split("=", 1)[1].lower()
+            del sys.argv[i]
+        else:
+            i += 1
+            continue
+        if value not in ("ftb", "boundless"):
+            sys.exit(f"unknown output format {value!r}; choose ftb or boundless")
+        _OUTPUT_FORMAT = value
 
 
 def _flag(name):
@@ -468,8 +491,8 @@ def cmd_relink(args):
     relink.main(args[0], write=_flag("--write"))
 
 
-def cmd_all(args):
-    """The whole pipeline, in the order the stages depend on each other."""
+def _run_all_steps(args):
+    """Run the existing FTB generation pipeline in the active pack workspace."""
     p = config.pack()
     write = _flag("--write")
     steps = []
@@ -477,12 +500,8 @@ def cmd_all(args):
         print("no index for this pack yet - building one first")
         steps.append(("index", cmd_index))
     steps += [("generate", cmd_generate), ("newchapters", cmd_newchapters)]
-    # Kill quotas need runtime mob health, so this stage only exists for a
-    # pack that has collected an entity dump. Without one it is skipped
-    # rather than failing the run.
     if p.entity_dump_path():
         steps.append(("challenges", cmd_challenges))
-    # Same for biomes: a datapack registry, so there is no jar to fall back to.
     if p.biome_dump_path() or p.dimension_dump_path():
         steps.append(("explore", cmd_explore))
     steps += [("repair", cmd_repair), ("audit", cmd_audit)]
@@ -493,6 +512,49 @@ def cmd_all(args):
         print("=" * 70)
         fn(args)
 
+
+def cmd_all(args):
+    """Build the selected output format. Boundless uses an isolated FTB intermediate."""
+    if _OUTPUT_FORMAT == "ftb":
+        _run_all_steps(args)
+        return
+
+    p = config.pack()
+    original_state, original_cfg = p.state, dict(p.cfg)
+    os.makedirs(os.path.dirname(original_state), exist_ok=True)
+    work_state = tempfile.mkdtemp(prefix=f".{p.slug}-boundless-", dir=os.path.dirname(original_state))
+    # Reuse evidence and collected registries, but never FTB chapters or the
+    # pristine snapshot. The intermediate book is discarded after export.
+    for filename in ("pack.json", "evidence.pkl", "modmap.pkl", "registry.json",
+                     "item_tags.json", "entities.json", "biomes.json", "dimensions.json"):
+        source = os.path.join(original_state, filename)
+        if os.path.isfile(source):
+            shutil.copy2(source, os.path.join(work_state, filename))
+
+    p.state = work_state
+    p.cfg = dict(original_cfg)
+    p.cfg["quests_dir"] = os.path.join(work_state, "ftbquests")
+    preview = not _flag("--write")
+    injected_write = preview and "--write" not in sys.argv
+    if injected_write:
+        # Materialize the intermediate in temporary storage for a useful
+        # preview; only the final Boundless pack respects the user's --write.
+        sys.argv.append("--write")
+    try:
+        _run_all_steps(args)
+        import boundless
+        boundless.export(p, write=not preview)
+    finally:
+        if injected_write:
+            sys.argv.remove("--write")
+        p.state, p.cfg = original_state, original_cfg
+        shutil.rmtree(work_state, ignore_errors=True)
+
+
+def cmd_boundless(args):
+    """Export the current FTB Quests book without running generation."""
+    import boundless
+    boundless.export(config.pack(), write=_flag("--write"))
 
 COMMANDS = [
     ("use", cmd_use, "point questgen at a modpack and make it the default"),
@@ -514,7 +576,8 @@ COMMANDS = [
     ("lint", cmd_lint, "titles that are not titles (--desc for descriptions)"),
     ("regroup", cmd_regroup, "chapter groups: --check --save --restore --write"),
     ("relink", cmd_relink, "rebuild dependencies from a snapshot, by position"),
-    ("all", cmd_all, "generate, newchapters, challenges, explore, repair, audit"),
+    ("all", cmd_all, "generate quests in FTB Quests or Boundless format (--format boundless)"),
+    ("boundless", cmd_boundless, "export the current FTB Quests book as a Boundless questpack"),
     ("forget", cmd_forget, "delete questgen's state for a pack"),
 ]
 
@@ -527,6 +590,7 @@ def usage():
 
 
 def main():
+    _take_format_flag()
     config.take_flag()                 # strip --pack before anything reads argv
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     if not args or sys.argv[1] in ("-h", "--help", "help"):
