@@ -90,3 +90,16 @@ The generation configuration is created at `config/questgen/questgen.json`. Its 
 - The registry dump and quest generation are separate operations. Startup automatically refreshes registry JSON; it does not automatically run quest generation.
 - No claim is made that every registered item is obtainable in survival. The NeoForge generator's item classification is heuristic, and recipe records are evidence rather than a complete model of machine logic, world conditions, or progression locks.
 - Back up existing quest data before using automatic quest-generation mode. Review generated FTB Quests and Boundless output against the exact mod versions in the target pack.
+
+
+## Headless dedicated-server capture
+
+QuestGen2 supports a supervised headless capture mode for dedicated servers. Normal server startup creates the world if it does not exist; later capture runs load the configured existing world. To opt in to automatic shutdown after export, start the server JVM with:
+
+```bash
+JAVA_TOOL_OPTIONS="-Dquestgen.capture.exit=true" ./run.sh --nogui
+```
+
+After the startup registry dump, the mod writes `kubejs/exported/questgen-capture.json`. Its `success` field is the machine-readable completion signal. The mod then stops the server. On failure it writes a failure marker and also stops, so automation must inspect the marker rather than trusting only the process exit code. The marker is removed at the start of each dump to prevent stale success from being mistaken for a new run.
+
+This mode is opt-in. Without the JVM property, dedicated servers and integrated servers continue running after export. Stop the server cleanly before invoking capture; never start a second server process against a world that is already open. The capture workflow requires an existing save and reuses it; it does not reset or delete world data.
