@@ -133,7 +133,7 @@ public final class QuestGen {
             List<ItemEntry> entries = group.getValue();
             entries.sort(Comparator.comparing(ItemEntry::id));
             String categoryId = safe(namespace);
-            String subcategoryId = "registered-items";
+            String subcategoryId = "registered-items-" + categoryId;
 
             JsonObject category = new JsonObject();
             category.addProperty("id", categoryId);
