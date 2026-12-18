@@ -519,3 +519,16 @@ objectives/rewards, but does not carry over FTB's exact node coordinates,
 chapter backgrounds, or editor-only visual styling. After generation, install
 Boundless on the client and server and run `/boundless reload` if the pack is
 already open in-game.
+
+
+## Riven launcher support
+
+QuestGen2 can discover and register BX-Team Riven instances, run the full AI-agent pipeline against an installed instance, and drive Riven's pack-project check/test/pull workflow. Start with:
+
+```bash
+python3 scripts/riven.py list
+python3 scripts/riven.py use <instance-id>
+python3 scripts/riven.py pipeline <instance-id> --no-generate
+```
+
+For Riven pack projects containing `riven.json`, use `python3 scripts/riven.py project check|test|pull`. See [Riven integration](docs/RIVEN_INTEGRATION.md).
