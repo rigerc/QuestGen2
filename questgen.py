@@ -542,6 +542,13 @@ def cmd_all(args):
         sys.argv.append("--write")
     try:
         _run_all_steps(args)
+        # Keep the reusable static indexes in QuestGen's normal state folder;
+        # only the generated FTB chapter workspace is disposable.
+        os.makedirs(original_state, exist_ok=True)
+        for filename in ("evidence.pkl", "modmap.pkl"):
+            source = os.path.join(work_state, filename)
+            if os.path.isfile(source):
+                shutil.copy2(source, os.path.join(original_state, filename))
         import boundless
         boundless.export(p, write=not preview)
     finally:
