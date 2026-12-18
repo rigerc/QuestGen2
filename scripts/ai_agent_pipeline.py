@@ -18,7 +18,7 @@ import sys
 from collections import defaultdict, deque
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "questgen"))
 import config  # noqa: E402
 
 
@@ -118,7 +118,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path,
                         help="graph JSON destination (default: packs/<slug>/agent/questgen-graph.json)")
     parser.add_argument("--no-collect", action="store_true",
-                        help="skip collecting kubejs/exported registry JSON into QuestGen state")
+                        help="skip collecting the NeoForge mod registry JSON exports into QuestGen state")
     parser.add_argument("--no-generate", action="store_true",
                         help="do not run the FTB generation pipeline; graph the current questbook")
     parser.add_argument("--no-index", action="store_true",
