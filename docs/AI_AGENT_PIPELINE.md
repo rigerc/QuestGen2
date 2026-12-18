@@ -122,3 +122,16 @@ probability. Review findings and validate the graph against the actual modpack.
 The two structural exporters are documented in
 [Quest graph JSON export](QUEST_GRAPH_EXPORT.md). The AI-agent DAG schema is
 [schemas/questgen-agent-graph.schema.json](../schemas/questgen-agent-graph.schema.json).
+
+
+## Using a Riven launcher instance
+
+Riven-managed game instances are supported by the QuestGen2 Riven adapter. See [Riven launcher integration](RIVEN_INTEGRATION.md) for platform-specific discovery, registration, project workflows, and safety notes.
+
+```bash
+python3 scripts/riven.py list
+python3 scripts/riven.py use <instance-id>
+python3 scripts/riven.py pipeline <instance-id> --no-generate
+```
+
+The adapter resolves an installed Riven instance to its minecraft/ game directory and then invokes this same pipeline. A Riven project directory containing riven.json is not itself a game instance; use the adapter's project check/test/pull commands for that workspace.
