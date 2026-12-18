@@ -129,7 +129,8 @@ def riven_data_dir():
 
 def riven_instances(instances_dir=None):
     """Return Riven instances keyed by id, with game roots and metadata."""
-    base = instances_dir or os.path.join(riven_data_dir() or "", "instances")
+    data = riven_data_dir()
+    base = instances_dir or (os.path.join(data, "instances") if data else None)
     out = {}
     if not base or not os.path.isdir(base):
         return out
