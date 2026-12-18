@@ -127,83 +127,62 @@ def cmd_index(args):
     p.save()
 
 
-DUMP_SCRIPT = "questgen_dump.js"
+def _option_value(name):
+    for i, value in enumerate(sys.argv):
+        if value == name and i + 1 < len(sys.argv):
+            return sys.argv[i + 1]
+        if value.startswith(name + "="):
+            return value.split("=", 1)[1]
+    return None
 
 
 def cmd_dump(args):
-    """Install, or collect, the KubeJS registry dump.
+    """Collect native NeoForge registry exports into QuestGen2 pack state.
 
-    Static analysis of the jars cannot tell a registered item from a leftover
-    model or lang entry. The game can. This installs a throwaway script that
-    writes the item registry out, and collects the result afterwards.
+    The QuestGen2 mod writes these files directly; no KubeJS script is
+    installed or required. Use --source to collect from a non-default server
+    directory.
     """
     p = config.pack()
-    src = os.path.join(HERE, "questgen", "resources", "dump_registry.js")
-    dst = os.path.join(p.kubejs, "server_scripts", DUMP_SCRIPT)
-
-    if _flag("--collect"):
-        found = next((c for c in p.dump_candidates()[1:]  # skip our own copy
-                      if os.path.exists(c)), None)
-        if not found:
-            sys.exit("no dump written yet. Launch the pack, load a "
-                     "single-player world, wait for the '[quest dump] wrote N "
-                     "items' line in chat, then quit and try again.")
-        shutil.copy2(found, p.state_path("registry.json"))
-        print(f"collected {found}\n       -> {p.state_path('registry.json')}")
-
-        # Everything else the script writes lands beside the items and is
-        # worth having, but none of it is worth failing the collection over:
-        # every earlier dump predates these files, and the item list is what
-        # the existing checks actually need.
-        import names, mobs, worlds
-        for which, label, reader in (
-                ("item_tags", "item tags",
-                 lambda: (names.tags.cache_clear(), names.tags())[1]),
-                ("entities", "mobs",
-                 lambda: (mobs.load.cache_clear(), mobs.load())[1]),
-                ("biomes", "biomes",
-                 lambda: (worlds.biomes.cache_clear(), worlds.biomes())[1]),
-                ("dimensions", "dimensions",
-                 lambda: (worlds.dimensions.cache_clear(),
-                          worlds.dimensions())[1])):
-            state_name = p.DUMPS[which][0]
-            src2 = next((c for c in p.dump_candidates(which)[1:]
-                         if os.path.exists(c)), None)
-            if not src2:
-                print(f"no {state_name} alongside it - an older dump script, "
-                      f"or that walk\n  failed. Re-run `questgen.py dump` to "
-                      f"install the current one.")
-                continue
-            shutil.copy2(src2, p.state_path(state_name))
-            print(f"collected {src2}\n       -> {p.state_path(state_name)}")
-            n = len(reader())
-            if n:
-                print(f"       {n} {label}")
-            else:
-                print(f"       WARNING: the {label} dump is empty. Check the "
-                      f"'[quest dump]' lines in\n"
-                      f"       logs/kubejs/server.log for why.")
-
-        if os.path.exists(dst):
-            os.remove(dst)
-            print(f"removed {dst}")
+    source = _option_value("--source") or p.registry_export
+    if not _flag("--collect"):
+        print("QuestGen2's NeoForge mod exports registries automatically when "
+              "the server starts.")
+        print(f"Expected export directory: {p.registry_export}")
+        print("After the server has completed its export, run:")
+        print("  python3 questgen.py dump --collect")
+        print("Use --source <directory> to collect from another server directory.")
         return
 
-    if not os.path.isdir(p.kubejs):
-        sys.exit(f"{p.slug} has no {p.kubejs} - without KubeJS, questgen "
-                 f"falls back to the jar evidence index, which is inference "
-                 f"rather than fact but works.")
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    shutil.copy2(src, dst)
-    print(f"installed {dst}\n"
-          f"\n"
-          f"  1. launch the pack and load a SINGLE-PLAYER world - "
-          f"ServerEvents.loaded\n"
-          f"     fires on the machine hosting the world, so joining a server "
-          f"runs\n"
-          f"     that server's scripts, not this one\n"
-          f"  2. wait for '[quest dump] wrote N items' in chat, then quit\n"
-          f"  3. python3 questgen.py dump --collect")
+    if not os.path.isdir(source):
+        sys.exit(f"no native QuestGen2 registry export directory: {source}")
+    missing = []
+    for which, (state_name, game_name) in p.DUMPS.items():
+        src = os.path.join(source, game_name)
+        if not os.path.isfile(src) or os.path.getsize(src) == 0:
+            missing.append(game_name)
+            continue
+        target = p.state_path(state_name)
+        shutil.copy2(src, target)
+        print(f"collected {src}\\n       -> {target}")
+
+    if missing:
+        sys.exit("native registry export is incomplete; missing or empty: "
+                 + ", ".join(missing))
+
+    import names, mobs, worlds
+    for module in (names, mobs, worlds):
+        for value in vars(module).values():
+            if hasattr(value, "cache_clear"):
+                value.cache_clear()
+    for which, label, reader in (
+            ("item_tags", "item tags", names.tags),
+            ("entities", "mobs", mobs.load),
+            ("biomes", "biomes", worlds.biomes),
+            ("dimensions", "dimensions", worlds.dimensions)):
+        count = len(reader())
+        print(f"       {count} {label}")
+    print(f"native registry exports collected into {p.state}")
 
 
 def cmd_mobs(args):
