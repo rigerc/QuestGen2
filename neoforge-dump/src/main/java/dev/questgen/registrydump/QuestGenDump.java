@@ -76,7 +76,7 @@ public final class QuestGenDump {
                         context.getSource().sendFailure(Component.literal("A QuestGen registry dump is already running."));
                         return 0;
                     }
-                    runDump(server, context.getSource()::sendSuccess);
+                    runDump(server, message -> context.getSource().sendSuccess(() -> message, false));
                     return Command.SINGLE_SUCCESS;
                 })));
     }
@@ -232,11 +232,8 @@ public final class QuestGenDump {
 
     private static DimensionAndBiomeData dumpDimensionsAndBiomes(MinecraftServer server) {
         Registry<Biome> biomeRegistry = server.registryAccess().registryOrThrow(Registries.BIOME);
-        Map<String, Set<String>> biomeTags = invertTags(biomeRegistry, ignored -> {
-            throw new UnsupportedOperationException("Biome tags are inverted from holder keys");
-        });
+        Map<String, Set<String>> biomeTags = new HashMap<>();
         // Registry tag members are holders, so use the key on each holder for biomes.
-        biomeTags.clear();
         try (Stream<com.mojang.datafixers.util.Pair<net.minecraft.tags.TagKey<Biome>, net.minecraft.core.HolderSet.Named<Biome>>> stream = biomeRegistry.getTags()) {
             stream.forEach(pair -> {
                 String tag = pair.getFirst().location().toString();
