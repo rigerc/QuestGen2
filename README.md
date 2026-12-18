@@ -428,6 +428,7 @@ so all dependency lines draw. Access is controlled by `progression_mode` in
 | `phrasing.py` | quest titles and description templates |
 | `names.py` | is this id an item, and what is it called |
 | `snbt.py` | reader/writer for the FTB Quests SNBT dialect |
+| `graph.py` | exports chapters, quests, tasks and rewards as an agent-friendly graph |
 | `repair.py` | fixes an existing book in place; ids and positions never move |
 | `audit.py` | structural check: duplicate ids, broken deps, overlaps, layout |
 | `check_items.py` | quest items with no evidence, and titles that are not names |
@@ -438,6 +439,16 @@ so all dependency lines draw. Access is controlled by `progression_mode` in
 | `index2.py` | the older, looser index; superseded by `evidence.py` |
 | `resources/dump_registry.js` | the KubeJS script `questgen dump` installs |
 
+
+## AI-agent graph export
+
+Export the current FTB Quests book as a deterministic JSON graph for AI agents and other tooling:
+
+```bash
+py questgen.py graph
+```
+
+By default this writes `quest_graph.json` into the selected pack's QuestGen2 state directory. Use `--output <path>` to choose another destination. The source SNBT files are read-only. The versioned graph schema contains chapter, quest, task, and reward nodes, with `contains`, `prerequisite`, `has_task`, and `has_reward` edges. Node IDs retain the source FTB IDs (prefixed by node type); prerequisite edges point from the prerequisite quest to the quest it unlocks. Output nodes and edges are sorted for reproducible diffs.
 
 ## Boundless output
 
