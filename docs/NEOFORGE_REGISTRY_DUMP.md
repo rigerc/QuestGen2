@@ -1,6 +1,6 @@
 # NeoForge 1.21.1 runtime and live registry dump
 
-QuestGen2 includes a native NeoForge mod for Minecraft 1.21.1. It provides in-game quest generation and exports live server registry data for the Python QuestGen2 pipeline.
+QuestGen2 includes a native NeoForge mod for Minecraft 1.21.1. It exports live server registry data for the Python QuestGen2 pipeline. The export path is owned by QuestGen2; KubeJS is not used.
 
 ## Requirements and build
 
@@ -14,11 +14,11 @@ Build from the repository root:
 gradle build
 ```
 
-The mod JAR is written to `build/libs/`. Install it on the target server (and clients as required by the modpack's mod policy).
+The mod JAR is written to `build/libs/`.
 
 ## Live registry dump
 
-The mod automatically starts a registry dump shortly after the server starts. It displays the current stage and progress in a boss bar. Players who join while the dump is running are added to that bar.
+The mod automatically starts a registry dump shortly after the server starts. It displays the current stage and progress in a boss bar when players are online. Dedicated servers export without requiring a connected player.
 
 An operator can request a fresh dump at any time:
 
@@ -26,28 +26,31 @@ An operator can request a fresh dump at any time:
 /questgen dump
 ```
 
-The command requires the same permission level as the other `/questgen` commands (permission level 2). A second dump is rejected while one is already running.
+The command requires permission level 2. A second dump is rejected while one is already running.
 
 Files are written beneath the server's working directory:
 
 ```text
-kubejs/exported/
+config/questgen/registry-export/
     items.json
     item_tags.json
     entities.json
     dimensions.json
     biomes.json
+    questgen-capture.json  # completion marker
 ```
 
-The export is deliberately compatible with the Python collector. From the QuestGen2 checkout, collect the files into the selected pack's state:
+The completion marker is written after all five registry files have been written. It includes a success flag, completion timestamp and summary. In headless capture mode the server is stopped after the marker is written.
+
+Collect the native files into the selected pack's QuestGen2 state:
 
 ```bash
 python3 questgen.py dump --collect
 ```
 
-Use `--pack <path-or-slug>` when you need to select a pack explicitly. The Python collector expects the exported files in the instance's `kubejs/exported/` directory.
+Use `--pack <instance-path-or-slug>` to select the pack. To collect from another server directory, use `--source /path/to/server/config/questgen/registry-export`.
 
-### Export contents
+## Export contents
 
 | File | Contents |
 | --- | --- |
@@ -61,8 +64,6 @@ The entity export filters to entity types with default living-entity attributes;
 
 ## Use the collected data
 
-After collection, the Python commands can inspect the live registry:
-
 ```bash
 python3 questgen.py tags
 python3 questgen.py mobs
@@ -70,23 +71,23 @@ python3 questgen.py mobs --bosses
 python3 questgen.py worlds
 ```
 
-The collected data also feeds the Python quest-generation, repair, and audit workflows. Prefer `repair` when correcting an existing questbook against a refreshed registry: generation may rebuild generated content from the pristine chapter snapshot.
+The collected data also feeds quest-generation, repair and audit workflows. Prefer `repair` when correcting an existing questbook against a refreshed registry: generation may rebuild generated content from the pristine chapter snapshot.
 
 ## Quest generation commands
 
-The mod also provides:
+The mod provides:
 
 - `/questgen generate` — generate quest content using the mod's configuration.
 - `/questgen export` — backwards-compatible alias for `generate`.
 - `/questgen dump` — refresh the five live registry exports described above.
 
-The generation configuration is created at `config/questgen/questgen.json`. Its default mode is `guided`, which writes reviewable drafts rather than replacing the active questbook. Read [README-NEOFORGE.md](../README-NEOFORGE.md) for generation modes, configuration keys, output paths, and regeneration behavior.
+The generation configuration is created at `config/questgen/questgen.json`. Its default mode is `guided`, which writes reviewable drafts rather than replacing the active questbook. Read [README-NEOFORGE.md](../README-NEOFORGE.md) for generation modes, configuration keys, output paths and regeneration behavior.
 
 ## Operational notes and limitations
 
 - The dump runs against the live server registries and loaded world levels; it is more authoritative than inferring registry contents from mod JARs.
 - Biome-to-dimension membership is derived from each level's biome source. It describes possible biomes, not a guarantee that every biome can be reached or generated at a particular location.
-- The dump writes to `kubejs/exported/` even when KubeJS is not installed; the directory is simply used as a stable hand-off location for the Python collector.
-- The registry dump and quest generation are separate operations. Startup automatically refreshes registry JSON; it does not automatically run quest generation.
-- No claim is made that every registered item is obtainable in survival. The NeoForge generator's item classification is heuristic, and recipe records are evidence rather than a complete model of machine logic, world conditions, or progression locks.
+- No KubeJS script is installed, executed or required for registry capture.
+- Startup automatically refreshes registry JSON; it does not automatically run quest generation.
+- No claim is made that every registered item is obtainable in survival. Item classification is heuristic, and recipe records are evidence rather than a complete model of machine logic, world conditions or progression locks.
 - Back up existing quest data before using automatic quest-generation mode. Review generated FTB Quests and Boundless output against the exact mod versions in the target pack.
