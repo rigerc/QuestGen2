@@ -470,6 +470,11 @@ def cmd_audit(args):
     audit.main()
 
 
+def cmd_graph(args):
+    import graph
+    graph.main(args)
+
+
 def cmd_check(args):
     import check_items  # noqa: F401  - reports on import
 
@@ -579,6 +584,7 @@ COMMANDS = [
     ("newchapters", cmd_newchapters, "add chapters for mods that have none"),
     ("repair", cmd_repair, "fix an existing book in place, ids unmoved"),
     ("audit", cmd_audit, "structural check: ids, groups, links, layout"),
+    ("graph", cmd_graph, "export the FTB quest graph as JSON for AI agents"),
     ("check", cmd_check, "quest items with no evidence of existing"),
     ("lint", cmd_lint, "titles that are not titles (--desc for descriptions)"),
     ("regroup", cmd_regroup, "chapter groups: --check --save --restore --write"),
