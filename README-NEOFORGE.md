@@ -43,3 +43,20 @@ Items are grouped by registry namespace, producing one chapter/category per mod 
 Classification is deliberately heuristic: it uses registry path tokens, not semantic mod knowledge. The generator now scans the live RecipeManager and includes each recipe's result, output count, and ingredient alternatives in `config/questgen/registry-1.21.1.json`; generated item quests also note how many recipes produce each target. This is recipe evidence, not proof that a player can obtain the item in survival: custom recipe logic, machines, world conditions, and progression locks are not fully modeled. Boss detection and cross-mod progression are also not implemented. Registered does not mean obtainable. Review guided output and validate the generated FTB Quests SNBT and Boundless JSON against the exact versions in the target modpack before production use.
 
 The Python pipeline continues to provide more advanced evidence-based classification, recipe/evidence indexing, repair, and audit features.
+
+
+## Live registry dump
+
+The mod also exports the live server registries automatically shortly after startup. A boss bar shows export progress. Operators can request a fresh export with:
+
+```text
+/questgen dump
+```
+
+The five compatibility files are written to `kubejs/exported/`: `items.json`, `item_tags.json`, `entities.json`, `dimensions.json`, and `biomes.json`. From the QuestGen2 repository, collect them into the selected Python pack state with:
+
+```bash
+python3 questgen.py dump --collect
+```
+
+The automatic registry export does not automatically run quest generation. See [docs/NEOFORGE_REGISTRY_DUMP.md](docs/NEOFORGE_REGISTRY_DUMP.md) for the exported fields, file layout, collector workflow, and operational limitations.
