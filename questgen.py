@@ -2,6 +2,7 @@
 """questgen - build an FTB Quests book from whatever a modpack has installed.
 
     python3 questgen.py use ~/.../Instances/My Pack     # point it at a pack
+    python3 questgen.py use riven:<instance-id>          # select a Riven instance
     python3 questgen.py index                           # read the jars
     python3 questgen.py all --write                     # build the book
 
@@ -49,7 +50,7 @@ def _flag(name):
 def cmd_use(args):
     """Register a modpack and make it the default for later commands."""
     if not args:
-        sys.exit("usage: questgen.py use <path to instance>")
+        sys.exit("usage: questgen.py use <path to instance|riven:<instance-id>>")
     p = config.use(args[0])
     print(f"default pack is now {p.slug}")
     print(p.describe())
