@@ -1,0 +1,9 @@
+{
+  "mode": "guided",
+  "includeMinecraft": true,
+  "ftbQuests": true,
+  "boundless": true,
+  "minimumItemsPerMod": 1,
+  "maxQuestsPerMod": 0,
+  "excludedMods": []
+}

@@ -1,0 +1,45 @@
+# QuestGen2 NeoForge mod (Minecraft 1.21.1)
+
+This branch adds an in-game quest-generation runtime for NeoForge 1.21.1. It is an incremental Java implementation; the Python QuestGen2 authoring, evidence, repair, and audit pipeline remains in the repository.
+
+## Build
+
+- Minecraft 1.21.1
+- NeoForge 21.1.172
+- Java 21
+
+Run `gradle build`; the jar is written to `build/libs/`.
+
+## Generate
+
+Install the mod on the server and run as an operator:
+
+```text
+/questgen generate
+```
+
+`/questgen export` remains as an alias.
+
+On first run, QuestGen creates `config/questgen/questgen.json`. Defaults use **guided** mode, which writes reviewable draft files without replacing the active questbook:
+
+- `config/questgen/draft/ftbquests/quests/chapters/`
+- `config/questgen/draft/boundless/questpacks/questgen-registry/`
+
+To use automatic mode, change `"mode"` to `"automatic"`; generated FTB Quests chapters are then written to `config/ftbquests/quests/chapters/`, and Boundless data to `config/boundless/questpacks/questgen-registry/`. Back up existing quest data before using automatic mode. The configuration is read each time `/questgen generate` runs; no restart is required after editing it. Regeneration replaces only generated FTB chapter files prefixed `questgen_` and rebuilds the dedicated `questgen-registry` Boundless pack folder. Do not store hand-authored files in that Boundless output folder.
+
+## Configuration
+
+- `mode`: `guided` or `automatic`.
+- `includeMinecraft`: include vanilla Minecraft items as a chapter.
+- `ftbQuests`, `boundless`: enable each output target independently.
+- `minimumItemsPerMod`: skip namespaces with fewer matching items.
+- `maxQuestsPerMod`: cap generated quests per mod chapter; `0` means unlimited.
+- `excludedMods`: namespace IDs to omit, e.g. `["examplemod", "anothermod"]`.
+
+## Generation behavior
+
+Items are grouped by registry namespace, producing one chapter/category per mod namespace. The runtime classifies item IDs into broad families (ores, materials, farming, food, storage, transport, machines, tools, armor, and general items). It groups up to three related items into a quest, applies family-based collection counts, and creates a linear dependency chain within each mod chapter. Quests receive progressively scaled XP rewards. Both FTB Quests SNBT and Boundless JSON receive the same objective, dependency, and XP intent.
+
+Classification is deliberately heuristic: it uses registry path tokens, not semantic mod knowledge. The generator now scans the live RecipeManager and includes each recipe's result, output count, and ingredient alternatives in `config/questgen/registry-1.21.1.json`; generated item quests also note how many recipes produce each target. This is recipe evidence, not proof that a player can obtain the item in survival: custom recipe logic, machines, world conditions, and progression locks are not fully modeled. Boss detection and cross-mod progression are also not implemented. Registered does not mean obtainable. Review guided output and validate the generated FTB Quests SNBT and Boundless JSON against the exact versions in the target modpack before production use.
+
+The Python pipeline continues to provide more advanced evidence-based classification, recipe/evidence indexing, repair, and audit features.

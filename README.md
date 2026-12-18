@@ -158,7 +158,17 @@ so an unobtainable one there is the point rather than a fault.
 ## The registry dump
 
 The evidence index is inference. A dump of the live registry is not, so a pass
-against it is what makes the item ids certain. On a pack with KubeJS:
+against it is what makes the item ids certain.
+
+For NeoForge 1.21.1 servers using the native QuestGen mod, the live dump is
+built in: it runs automatically shortly after startup, shows its current stage
+in a boss bar, and can be refreshed by an operator with `/questgen dump`.
+It writes the same five files to `kubejs/exported/` for compatibility with the
+Python collector. After the automatic or manual export, run
+`python3 questgen.py dump --collect` to copy the files into QuestGen's pack
+state. KubeJS users can continue with the temporary-script flow below.
+
+On a pack with KubeJS:
 
 1. `python3 questgen.py dump` - installs a throwaway script into
    `kubejs/server_scripts/`.
