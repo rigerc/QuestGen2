@@ -157,7 +157,7 @@ def _group_titles(pack):
             continue
         gid = str(group.get("id", ""))
         if gid:
-            titles[gid] = _plain(group.get("title", "")) or "Quests"
+            titles[gid] = themes.plain(group.get("title", "")) or "Quests"
             order[gid] = index
     return titles, order
 
@@ -281,6 +281,13 @@ def _build(pack):
                         unsupported[str(task.get("type", "unknown"))] += 1
                 if targets:
                     entry["completion"] = {"complete": targets}
+                incompatible = quest.get("incompatible_dependencies", [])
+                if isinstance(incompatible, str):
+                    incompatible = [incompatible]
+                if isinstance(incompatible, list):
+                    incompatible = [str(dep) for dep in incompatible if str(dep).strip() and str(dep) in all_quest_ids]
+                    if incompatible:
+                        entry["incompatible_dependencies"] = incompatible
                 reward = _reward(quest.get("rewards", []))
                 if reward:
                     entry["reward"] = reward
@@ -306,7 +313,7 @@ def export(pack, write=False):
     for sub in subcategories:
         files[f"data/{_slug(pack.slug, 'questgen2')}/quests/sub-category/{sub['id']}.json"] = sub
     for sub_id, index, quest in quests:
-        stem = f"{index:05d}-{_slug(quest['name'], 'quest')}-{_slug(quest['id'], 'id')}"
+        stem = f"{sub_id}-{index:05d}-{_slug(quest['name'], 'quest')}-{_slug(quest['id'], 'id')}"
         files[f"data/{_slug(pack.slug, 'questgen2')}/quests/{stem}.json"] = quest
 
     metadata = {
