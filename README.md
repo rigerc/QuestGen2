@@ -437,3 +437,46 @@ so all dependency lines draw. Access is controlled by `progression_mode` in
 | `find_join_items.py` | config settings that hand a player items on first join |
 | `index2.py` | the older, looser index; superseded by `evidence.py` |
 | `resources/dump_registry.js` | the KubeJS script `questgen dump` installs |
+
+
+## Boundless output
+
+QuestGen2 can generate the same modpack progression as a Boundless questpack
+without changing or overwriting the instance's FTB Quests book:
+
+```bash
+py questgen.py all --format boundless --write
+```
+
+The Boundless backend uses an isolated FTB intermediate under QuestGen2's
+temporary pack state, then writes a current editor-managed questpack to
+`config/boundless/questpacks/questgen2-<pack-slug>/`. The output contains
+`boundless/pack.json` and the current Boundless data layout:
+
+```
+data/<namespace>/quests/
+    categories/*.json
+    sub-category/*.json
+    *.json
+```
+
+Existing FTB generation remains the default:
+
+```bash
+py questgen.py all --write
+```
+
+To export an already-generated FTB book without running generation again:
+
+```bash
+py questgen.py boundless --write
+```
+
+The exporter carries over quest names, descriptions, icons, dependencies,
+item collection, mob kills, biome and dimension objectives, advancement and
+effect objectives, checkmark steps, XP objectives, item/XP rewards, and
+supported command/function/loot-table/advancement rewards. Unsupported FTB
+task types are reported and omitted rather than silently converted to a
+different objective. The generated pack is replaced only when its metadata
+identifies it as QuestGen2-managed; an unrelated pack with the same name is
+never overwritten.
