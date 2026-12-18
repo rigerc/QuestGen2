@@ -97,6 +97,11 @@ def game_dir(path):
                  os.path.join(path, "minecraft")):
         if os.path.isdir(os.path.join(cand, "mods")):
             return cand
+    # Riven stores each launcher instance at <data>/instances/<id>/,
+    # with the actual game directory in its minecraft/ child.
+    if (os.path.isfile(os.path.join(path, "instance.json"))
+            and os.path.isdir(os.path.join(path, "minecraft", "mods"))):
+        return os.path.join(path, "minecraft")
     return None
 
 
@@ -326,6 +331,16 @@ class Pack:
                     d.get("baseModLoader", {}).get("minecraftVersion")
                 if v:
                     return v
+            except (OSError, ValueError):
+                pass
+        # Riven's instance metadata is stored beside its minecraft/ directory.
+        riven_instance = os.path.join(os.path.dirname(self.root), "instance.json")
+        if os.path.isfile(riven_instance):
+            try:
+                with open(riven_instance, encoding="utf-8") as f:
+                    version = json.load(f).get("minecraft")
+                if version:
+                    return version
             except (OSError, ValueError):
                 pass
         for up in (self.root, os.path.dirname(self.root)):
