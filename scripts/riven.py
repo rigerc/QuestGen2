@@ -9,7 +9,7 @@ import argparse, json, os, shutil, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "questgen"))
 import config  # noqa: E402
 
 def riven_data_dir() -> Path:
