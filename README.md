@@ -446,9 +446,14 @@ Export the current FTB Quests book as a deterministic JSON graph for AI agents a
 
 ```bash
 py questgen.py graph
+
+# Export the generated Boundless questpack instead
+py questgen.py graph --format boundless
 ```
 
 By default this writes `quest_graph.json` into the selected pack's QuestGen2 state directory. Use `--output <path>` to choose another destination. The source SNBT files are read-only. The versioned graph schema contains chapter, quest, task, and reward nodes, with `contains`, `prerequisite`, `has_task`, and `has_reward` edges. Node IDs retain the source FTB IDs (prefixed by node type); prerequisite edges point from the prerequisite quest to the quest it unlocks. Output nodes and edges are sorted for reproducible diffs.
+
+Pass `--format boundless` to read the generated Boundless questpack at `config/boundless/questpacks/questgen2-<pack-slug>/`. That graph represents categories, subcategories, quests, completion objectives, rewards, prerequisite dependencies, and incompatible dependencies. Both formats use schema version 1 and the same `nodes` / `edges` envelope; `graph_type` identifies the source format.
 
 ## Boundless output
 
