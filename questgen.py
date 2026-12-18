@@ -472,7 +472,7 @@ def cmd_audit(args):
 
 def cmd_graph(args):
     import graph
-    graph.main(args, output_format=_OUTPUT_FORMAT)
+    graph.main(sys.argv[2:], output_format=_OUTPUT_FORMAT)
 
 
 def cmd_check(args):
