@@ -117,7 +117,7 @@ public final class RegistryDump {
         DumpProgress progress = new DumpProgress(server);
         activeProgress = progress;
         long started = System.nanoTime();
-        Path output = server.getServerDirectory().resolve("kubejs").resolve("exported");
+        Path output = server.getServerDirectory().resolve("config").resolve("questgen").resolve("registry-export");
         boolean captureMode = Boolean.getBoolean("questgen.capture.exit");
         boolean succeeded = false;
         String summary = "";
