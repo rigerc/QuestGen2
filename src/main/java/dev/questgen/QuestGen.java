@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /** Runtime quest generator for NeoForge 1.21.1. */
 @Mod(QuestGen.MOD_ID)
@@ -113,8 +114,12 @@ public final class QuestGen {
         int questCount = 0;
         int itemCount = 0;
         int modCount = 0;
-        if (config.ftbQuests) Files.createDirectories(ftbDir);
+        if (config.ftbQuests) {
+            Files.createDirectories(ftbDir);
+            clearGeneratedChapters(ftbDir);
+        }
         if (config.boundless) {
+            clearDirectory(boundlessDir);
             Files.createDirectories(boundlessDir);
             JsonObject metadata = new JsonObject();
             JsonObject pack = new JsonObject();
@@ -322,6 +327,24 @@ public final class QuestGen {
         }
         GeneratorConfig loaded = GSON.fromJson(Files.readString(path), GeneratorConfig.class);
         return loaded == null ? new GeneratorConfig() : loaded.withDefaults();
+    }
+
+    private static void clearGeneratedChapters(Path directory) throws IOException {
+        try (Stream<Path> files = Files.list(directory)) {
+            for (Path file : files.filter(path -> path.getFileName().toString().startsWith("questgen_")
+                    && path.getFileName().toString().endsWith(".snbt")).toList()) {
+                Files.deleteIfExists(file);
+            }
+        }
+    }
+
+    private static void clearDirectory(Path directory) throws IOException {
+        if (!Files.exists(directory)) return;
+        try (Stream<Path> paths = Files.walk(directory)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        }
     }
 
     private static void writeJson(Path path, JsonObject json) throws IOException {
