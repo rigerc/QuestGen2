@@ -71,3 +71,12 @@ python3 scripts/ai_agent_pipeline.py --pack /path/to/instance
 ```
 
 This full pipeline updates generated FTB quest content. To build the agent graph from the current questbook without regeneration, add `--no-generate`. See [docs/AI_AGENT_PIPELINE.md](docs/AI_AGENT_PIPELINE.md) for all stages, switches, outputs, and graph limitations.
+
+
+## Headless registry capture
+
+For automated data collection, run QuestGen2 on a NeoForge dedicated server instead of opening a Minecraft client. The server creates a world on its first normal start; subsequent capture runs load and reuse that same world. Do not delete the server's world directory between captures.
+
+Set the JVM property `-Dquestgen.capture.exit=true` (the Riven-packs capture helper sets it through `JAVA_TOOL_OPTIONS`). QuestGen2 waits for server startup, exports the five registry files under `kubejs/exported/`, writes `kubejs/exported/questgen-capture.json` atomically, and then stops the server. The marker contains `success`, completion time, summary and export filenames. A failed export writes a failure marker and also stops the server in capture mode. Without the property, the mod retains its normal behavior and never shuts down the server automatically.
+
+The capture property is intended for a supervised, disposable or maintenance-window dedicated server. The server must be stopped before capture starts. Back up the world and stop all other server processes first; the capture script refuses to run unless the configured `level-name` world already contains `level.dat`. It reuses that save and does not create, reset or delete worlds.
