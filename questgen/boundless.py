@@ -63,13 +63,10 @@ def _target(task):
     if kind == "checkmark":
         return {"check": _plain(task.get("title") or "Complete this step")}
     if kind == "xp":
-        amount = task.get("xp", task.get("count", 1))
-        return {"xp": str(_number(amount)), "count": count}
+        amount = max(1, _number(task.get("xp", task.get("count", 1))))
+        return {"xp": "points", "count": amount}
     if kind == "levelup_level":
         return {"levelup_level": str(_number(task.get("level", task.get("count", 1))))}
-    if kind == "stat":
-        stat = _identifier(task.get("stat", task.get("id", "")))
-        return {"stat": stat, "count": count} if stat else None
     mapping = fields.get(kind)
     if not mapping:
         return None
