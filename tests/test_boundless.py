@@ -79,11 +79,7 @@ class BoundlessExportTests(unittest.TestCase):
             self.assertEqual(first["completion"], {
                 "complete": [{"collect": "minecraft:iron_ingot", "count": 4}]
             })
-            self.assertEqual(first["reward"], {
-                "items": [],
-                "exp": "points",
-                "count": 30,
-            } if False else {"exp": "points", "count": 30})
+            self.assertEqual(first["reward"], {"exp": "points", "count": 30})
             second = quests[1][2]
             self.assertEqual(second["dependencies"], ["quest-1"])
             self.assertEqual(second["completion"], {
