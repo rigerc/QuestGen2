@@ -480,3 +480,10 @@ task types are reported and omitted rather than silently converted to a
 different objective. The generated pack is replaced only when its metadata
 identifies it as QuestGen2-managed; an unrelated pack with the same name is
 never overwritten.
+
+The exporter creates list-layout categories and maps each FTB chapter to a
+Boundless sub-category. It preserves quest dependencies and supported
+objectives/rewards, but does not carry over FTB's exact node coordinates,
+chapter backgrounds, or editor-only visual styling. After generation, install
+Boundless on the client and server and run `/boundless reload` if the pack is
+already open in-game.
