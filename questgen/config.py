@@ -97,6 +97,19 @@ def game_dir(path):
                  os.path.join(path, "minecraft")):
         if os.path.isdir(os.path.join(cand, "mods")):
             return cand
+
+    # A newly-created Riven instance can have an empty game directory before
+    # its first launch, so its mods/ directory may not exist yet. Its
+    # instance.json is an unambiguous marker for this layout.
+    if os.path.isdir(path):
+        parent = os.path.dirname(path)
+        if os.path.basename(path) == "minecraft" and os.path.isfile(
+                os.path.join(parent, "instance.json")):
+            return path
+        if os.path.isfile(os.path.join(path, "instance.json")):
+            game = os.path.join(path, "minecraft")
+            if os.path.isdir(game):
+                return game
     return None
 
 
