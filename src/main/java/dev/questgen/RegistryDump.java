@@ -18,6 +18,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
@@ -201,7 +202,9 @@ public final class RegistryDump {
         for (ResourceLocation key : registry.keySet().stream().sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
             EntityType<?> type = registry.get(key);
             if (!DefaultAttributes.hasSupplier(type)) continue;
-            AttributeSupplier attributes = DefaultAttributes.getSupplier(type);
+            @SuppressWarnings("unchecked")
+            EntityType<? extends LivingEntity> livingType = (EntityType<? extends LivingEntity>) type;
+            AttributeSupplier attributes = DefaultAttributes.getSupplier(livingType);
             JsonObject record = new JsonObject();
             record.addProperty("name", type.getDescription().getString());
             record.addProperty("category", type.getCategory().getName());
