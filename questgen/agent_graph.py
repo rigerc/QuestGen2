@@ -79,12 +79,36 @@ def build_graph(snapshot_path: Path, chapters_dir: Path):
                         "relation": "prerequisite", "confidence": 1.0, "provenance": []})
                     edge["provenance"].append({"kind": "authored_ftb_dependency"})
 
-    edges = sorted(edge_map.values(), key=lambda e: (e["from"], e["to"]))
+    # Keep authored edges first, then add recipe evidence only when it preserves
+    # acyclicity. This prevents a recipe discovered later in a linear chapter
+    # from contradicting an authored prerequisite and corrupting the DAG.
+    adjacency = defaultdict(set)
+    edges, findings = [], []
+    def reaches(start, goal):
+        pending, seen = [start], set()
+        while pending:
+            current = pending.pop()
+            if current == goal: return True
+            if current in seen: continue
+            seen.add(current); pending.extend(adjacency[current] - seen)
+        return False
+    candidates = sorted(edge_map.values(),
+        key=lambda e: (0 if any(p.get("kind") == "authored_ftb_dependency" for p in e["provenance"]) else 1,
+                       e["from"], e["to"]))
+    for edge in candidates:
+        source, target = edge["from"], edge["to"]
+        if reaches(target, source):
+            findings.append({"severity": "warning", "code": "cycle_edge_omitted",
+                "message": "Omitted inferred edge because it would create a cycle.",
+                "edge": {"from": source, "to": target},
+                "provenance": edge["provenance"]})
+            continue
+        adjacency[source].add(target)
+        edges.append(edge)
     order, cyclic = _topological(nodes, edges)
-    findings = []
     if cyclic:
         findings.append({"severity": "error", "code": "cycle_detected",
-            "message": "Dependency cycle detected; review inferred and authored edges.",
+            "message": "A cycle remains after cycle-safe edge insertion.",
             "node_ids": sorted(cyclic)})
     indegree, outdegree = defaultdict(int), defaultdict(int)
     for e in edges: outdegree[e["from"]] += 1; indegree[e["to"]] += 1
