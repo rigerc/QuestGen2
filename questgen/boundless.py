@@ -248,6 +248,7 @@ def _build(pack):
                     description = "\n".join(str(line) for line in description)
                 elif not isinstance(description, str):
                     description = str(description or "")
+                description = description.replace("\\&", "&")
                 entry = {
                     "id": qid,
                     "name": title,
