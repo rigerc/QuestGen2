@@ -103,6 +103,56 @@ def game_dir(path):
 def looks_like_pack(path):
     return game_dir(path) is not None
 
+def riven_data_dir():
+    """Riven's platform data directory, matching dirs::data_dir()/riven."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA")
+        return os.path.join(base, "Riven") if base else None
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~/Library/Application Support"), "Riven")
+    base = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
+    return os.path.join(base, "riven")
+
+
+def riven_instances(instances_dir=None):
+    """Return Riven instances keyed by id, with game roots and metadata."""
+    base = instances_dir or os.path.join(riven_data_dir() or "", "instances")
+    out = {}
+    if not base or not os.path.isdir(base):
+        return out
+    try:
+        entries = sorted(os.scandir(base), key=lambda e: e.name.lower())
+    except OSError:
+        return out
+    for entry in entries:
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        instance_file = os.path.join(entry.path, "instance.json")
+        game = game_dir(os.path.join(entry.path, "minecraft"))
+        if not game or not os.path.isfile(instance_file):
+            continue
+        try:
+            with open(instance_file, encoding="utf-8") as f:
+                metadata = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(metadata, dict) or not metadata.get("minecraft"):
+            continue
+        out[entry.name] = {"root": game, "instance_dir": entry.path, "metadata": metadata}
+    return out
+
+
+def resolve_instance(spec):
+    """Resolve an explicit `riven:<instance-id>` selector to its game directory."""
+    if isinstance(spec, str) and spec.startswith("riven:"):
+        instance_id = spec.split(":", 1)[1]
+        found = riven_instances().get(instance_id)
+        if not found:
+            known = ", ".join(riven_instances()) or "none found"
+            raise PackError(f"unknown Riven instance {instance_id!r}; known instances: {known}")
+        return found["root"]
+    return spec
+
 
 def _ancestors(start):
     p = os.path.abspath(start)
@@ -329,6 +379,15 @@ class Pack:
             except (OSError, ValueError):
                 pass
         for up in (self.root, os.path.dirname(self.root)):
+            p = os.path.join(up, "instance.json")    # Riven
+            if os.path.exists(p):
+                try:
+                    with open(p, encoding="utf-8") as f:
+                        d = json.load(f)
+                    if d.get("minecraft"):
+                        return d["minecraft"]
+                except (OSError, ValueError):
+                    pass
             p = os.path.join(up, "mmc-pack.json")    # Prism / MultiMC
             if os.path.exists(p):
                 try:
@@ -432,6 +491,7 @@ def pack(spec=None, argv=None):
         if spec in reg:                       # a registered slug
             _current = Pack(reg[spec], slug=spec)
             return _current
+        spec = resolve_instance(spec)
         if not looks_like_pack(spec):
             raise PackError(f"--pack {spec!r}: not an instance and not a known "
                             f"pack ({', '.join(reg) or 'none registered'})")
@@ -450,6 +510,16 @@ def pack(spec=None, argv=None):
                 _current = Pack(p)
                 return _current
 
+    discovered = riven_instances()
+    if len(discovered) == 1 and not reg:
+        instance_id, found = next(iter(discovered.items()))
+        _current = Pack(found["root"], slug=instance_id)
+        return _current
+    if len(discovered) > 1 and not reg:
+        raise PackError("several Riven instances found. Select one with "
+                        "`python3 questgen.py use riven:<instance-id>`, or list "
+                        "them with `python3 questgen.py riven`.")
+
     live = {s: r for s, r in reg.items() if looks_like_pack(r)}
     if len(live) == 1:
         slug, root = next(iter(live.items()))
@@ -465,6 +535,7 @@ def pack(spec=None, argv=None):
 
 def use(path):
     """Register a pack and make it the default."""
+    path = resolve_instance(path)
     p = Pack(path).save()
     s = _load_settings()
     s["default"] = p.slug
