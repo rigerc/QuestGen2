@@ -2,6 +2,7 @@
 """questgen - build an FTB Quests book from whatever a modpack has installed.
 
     python3 questgen.py use ~/.../Instances/My Pack     # point it at a pack
+    python3 questgen.py use riven:<instance-id>          # select a Riven instance
     python3 questgen.py index                           # read the jars
     python3 questgen.py all --write                     # build the book
 
@@ -49,11 +50,35 @@ def _flag(name):
 def cmd_use(args):
     """Register a modpack and make it the default for later commands."""
     if not args:
-        sys.exit("usage: questgen.py use <path to instance>")
+        sys.exit("usage: questgen.py use <path to instance|riven:<instance-id>>")
     p = config.use(args[0])
     print(f"default pack is now {p.slug}")
     print(p.describe())
 
+
+def cmd_riven(args):
+    """List Riven Launcher instances discovered on this machine."""
+    instances = config.riven_instances()
+    if not instances:
+        print("no Riven instances found")
+        print("looked under", os.path.join(config.riven_data_dir() or "", "instances"))
+        return
+    selected = args[0] if args else None
+    if selected:
+        found = instances.get(selected)
+        if not found:
+            sys.exit(f"no Riven instance {selected!r}; run questgen.py riven")
+        instances = {selected: found}
+    for instance_id, found in instances.items():
+        meta = found["metadata"]
+        loader = meta.get("loader") or {}
+        loader_text = loader.get("type", "vanilla")
+        if loader.get("version"):
+            loader_text += " " + loader["version"]
+        print(f"{instance_id:24s} {meta.get('name', instance_id)}")
+        print(f"  Minecraft {meta.get('minecraft', 'unknown')} | {loader_text}")
+        print(f"  {found['root']}")
+        print(f"  select: questgen.py use riven:{instance_id}")
 
 def cmd_packs(args):
     reg = config.registered()
@@ -566,6 +591,7 @@ def cmd_boundless(args):
 COMMANDS = [
     ("use", cmd_use, "point questgen at a modpack and make it the default"),
     ("packs", cmd_packs, "list the packs questgen knows about"),
+    ("riven", cmd_riven, "list Riven Launcher instances (select with use riven:<id>)"),
     ("info", cmd_info, "show every path resolved for the current pack"),
     ("init", cmd_init, "create an empty quest book, for a pack with none"),
     ("index", cmd_index, "read the jars: mod map and item evidence"),
