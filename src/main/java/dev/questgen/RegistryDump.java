@@ -27,7 +27,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -87,22 +86,6 @@ public final class RegistryDump {
             pendingStartupServer = null;
             runDump(server, null, null);
         }
-    }
-
-    @SubscribeEvent
-    public void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("questgen")
-            .requires(source -> source.hasPermission(2))
-            .then(Commands.literal("dump")
-                .executes(context -> {
-                    MinecraftServer server = context.getSource().getServer();
-                    if (activeProgress != null) {
-                        context.getSource().sendFailure(Component.literal("A QuestGen registry dump is already running."));
-                        return 0;
-                    }
-                    runDump(server, message -> context.getSource().sendSuccess(() -> message, false));
-                    return Command.SINGLE_SUCCESS;
-                })));
     }
 
     @SubscribeEvent
