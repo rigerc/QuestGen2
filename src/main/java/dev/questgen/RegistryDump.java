@@ -64,6 +64,7 @@ public final class RegistryDump {
     private static volatile String exportSnapshotId = "";
     private static volatile String exportStartedAt = "";
     private static volatile String exportFinishedAt = "";
+    private static volatile float exportProgress = 0.0f;
     private static volatile boolean exportQueued;
 
     public RegistryDump() {
@@ -90,6 +91,7 @@ public final class RegistryDump {
         exportMessage = "Registry export queued";
         exportStartedAt = "";
         exportFinishedAt = "";
+        exportProgress = 0.0f;
         server.execute(() -> {
             synchronized (RegistryDump.class) {
                 exportQueued = false;
@@ -107,6 +109,7 @@ public final class RegistryDump {
         status.addProperty("snapshot_id", exportSnapshotId);
         status.addProperty("started_at", exportStartedAt);
         status.addProperty("finished_at", exportFinishedAt);
+        status.addProperty("progress", exportProgress);
         return status;
     }
 
@@ -170,6 +173,7 @@ public final class RegistryDump {
         exportMessage = "Registry extraction and snapshot publication in progress";
         exportStartedAt = java.time.Instant.now().toString();
         exportFinishedAt = "";
+        exportProgress = 0.0f;
         exportSnapshotId = "";
         long started = System.nanoTime();
         Path output = server.getServerDirectory().resolve("config").resolve("questgen").resolve("registry-export");
@@ -213,6 +217,7 @@ public final class RegistryDump {
             progress.complete("QuestGen registry dump complete");
             succeeded = true;
             exportState = "complete";
+            exportProgress = 1.0f;
             exportMessage = summary;
             exportFinishedAt = java.time.Instant.now().toString();
             writeCaptureMarker(output, true, summary);
@@ -220,6 +225,7 @@ public final class RegistryDump {
             LOGGER.error("QuestGen registry dump failed", exception);
             summary = "QuestGen registry dump failed: " + exception.getMessage();
             exportState = "failed";
+            exportProgress = 0.0f;
             exportMessage = summary;
             exportFinishedAt = java.time.Instant.now().toString();
             if (commandFailure != null) commandFailure.accept(Component.literal(summary));
@@ -455,16 +461,22 @@ public final class RegistryDump {
         }
 
         private void stage(String label, float progress) {
+            exportMessage = label;
+            exportProgress = progress;
             bar.setName(Component.literal("QuestGen: " + label));
             bar.setProgress(progress);
         }
 
         private void fraction(float start, float end, float fraction, String label) {
+            exportMessage = label;
+            exportProgress = Math.min(0.99f, start + (end - start) * fraction);
             bar.setName(Component.literal("QuestGen: " + label));
-            bar.setProgress(Math.min(0.99f, start + (end - start) * fraction));
+            bar.setProgress(exportProgress);
         }
 
         private void complete(String label) {
+            exportMessage = label;
+            exportProgress = 1.0f;
             bar.setName(Component.literal(label));
             bar.setProgress(1.0f);
         }
