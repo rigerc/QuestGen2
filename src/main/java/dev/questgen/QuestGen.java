@@ -98,14 +98,15 @@ public final class QuestGen {
         JsonArray recipes = new JsonArray();
         Map<String, Integer> recipeCounts = new TreeMap<>();
 
-        for (Map.Entry<ResourceLocation, Item> entry : BuiltInRegistries.ITEM.entrySet()) {
-            String itemId = entry.getKey().location().toString();
-            String namespace = entry.getKey().location().getNamespace();
+        for (ResourceLocation key : BuiltInRegistries.ITEM.keySet()) {
+            Item item = BuiltInRegistries.ITEM.get(key);
+            String itemId = key.toString();
+            String namespace = key.getNamespace();
             items.add(itemId);
             if (config.excludedMods.contains(namespace)) continue;
             if (!config.includeMinecraft && namespace.equals("minecraft")) continue;
             itemsByNamespace.computeIfAbsent(namespace, ignored -> new ArrayList<>())
-                .add(new ItemEntry(itemId, entry.getValue().getDescription().getString(), classify(itemId), 0));
+                .add(new ItemEntry(itemId, item.getDescription().getString(), classify(itemId), 0));
         }
         for (var holder : server.getRecipeManager().getRecipes()) {
             var recipe = holder.value();
