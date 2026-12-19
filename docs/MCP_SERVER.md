@@ -34,3 +34,13 @@ Minecraft registry reads are dispatched onto the Minecraft server thread. HTTP r
 ## Current limitations
 
 This is the first transport and registry increment, not the full MCP roadmap. It currently provides stateless JSON responses to MCP POST requests. SSE streaming, resumable sessions, quest CRUD writes, generation, validation, progression, and export are not implemented yet. The Java SNBT codec and definition repository are present; the first two chapter-read tools are available. Repository writes are implemented internally with revision checks and backups but are not yet exposed over MCP.
+
+
+## Read-only quest inspection
+
+Additional tools:
+- `questbook_list_quests`: optional `chapter_file`, optional `limit` (1–500; default 200).
+- `questbook_get_quest`: required `quest_id`; returns the full structured quest definition and chapter metadata.
+- `questbook_search`: required `query`, optional `limit` (1–200; default 50); searches IDs, titles, descriptions, tasks, rewards, and other serialized quest fields.
+
+All questbook tools are read-only. They inspect chapter SNBT under `config/ftbquests/quests/chapters`; player progress data is not accessed.

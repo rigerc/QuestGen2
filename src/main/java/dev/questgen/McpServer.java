@@ -153,6 +153,33 @@ public final class McpServer {
         getProperties.add("file", fileName); getSchema.add("properties", getProperties);
         JsonArray required = new JsonArray(); required.add("file"); getSchema.add("required", required);
         tools.add(tool("questbook_get_chapter", "Read one chapter definition as lossless SNBT.", getSchema));
+
+        JsonObject listQuestSchema = schema(false);
+        JsonObject listQuestProps = new JsonObject();
+        JsonObject chapterFilter = new JsonObject(); chapterFilter.addProperty("type", "string");
+        chapterFilter.addProperty("description", "Optional chapter filename filter.");
+        listQuestProps.add("chapter_file", chapterFilter);
+        JsonObject questLimit = new JsonObject(); questLimit.addProperty("type", "integer");
+        questLimit.addProperty("minimum", 1); questLimit.addProperty("maximum", 500);
+        listQuestProps.add("limit", questLimit); listQuestSchema.add("properties", listQuestProps);
+        tools.add(tool("questbook_list_quests", "List quest summaries across chapters, optionally filtered by chapter.", listQuestSchema));
+
+        JsonObject getQuestSchema = schema(false), getQuestProps = new JsonObject();
+        JsonObject questId = new JsonObject(); questId.addProperty("type", "string");
+        getQuestProps.add("quest_id", questId); getQuestSchema.add("properties", getQuestProps);
+        JsonArray getQuestRequired = new JsonArray(); getQuestRequired.add("quest_id");
+        getQuestSchema.add("required", getQuestRequired);
+        tools.add(tool("questbook_get_quest", "Get a quest by ID, including tasks, rewards, dependencies and raw definition fields.", getQuestSchema));
+
+        JsonObject searchSchema = schema(false), searchProps = new JsonObject();
+        JsonObject searchQuery = new JsonObject(); searchQuery.addProperty("type", "string");
+        searchProps.add("query", searchQuery);
+        JsonObject searchLimit = new JsonObject(); searchLimit.addProperty("type", "integer");
+        searchLimit.addProperty("minimum", 1); searchLimit.addProperty("maximum", 200);
+        searchProps.add("limit", searchLimit); searchSchema.add("properties", searchProps);
+        JsonArray searchRequired = new JsonArray(); searchRequired.add("query"); searchSchema.add("required", searchRequired);
+        tools.add(tool("questbook_search", "Search quest titles, descriptions, IDs, task and reward data.", searchSchema));
+
         JsonObject result = new JsonObject(); result.add("tools", tools); return result;
     }
 
@@ -229,12 +256,118 @@ public final class McpServer {
             } catch (java.io.IOException | IllegalArgumentException e) {
                 throw new McpError(-32010, "Could not read chapter: " + e.getMessage());
             }
+        } else if ("questbook_list_quests".equals(name) || "questbook_get_quest".equals(name)
+                || "questbook_search".equals(name)) {
+            try {
+                QuestRepository repository = new QuestRepository(server.getServerDirectory());
+                List<QuestRepository.ChapterDocument> chapters = new java.util.ArrayList<>();
+                if ("questbook_list_quests".equals(name) && args.has("chapter_file")) {
+                    chapters.add(repository.readChapter(args.get("chapter_file").getAsString()));
+                } else {
+                    for (QuestRepository.ChapterSummary summary : repository.listChapters()) {
+                        chapters.add(repository.readChapter(summary.file()));
+                    }
+                }
+                data = new JsonObject();
+                JsonArray results = new JsonArray();
+                String requestedId = args.has("quest_id") ? args.get("quest_id").getAsString() : "";
+                String query = args.has("query") ? args.get("query").getAsString().toLowerCase(java.util.Locale.ROOT) : "";
+                int limit = args.has("limit") ? args.get("limit").getAsInt()
+                    : ("questbook_search".equals(name) ? 50 : 200);
+                int max = "questbook_search".equals(name) ? 200 : 500;
+                if (limit < 1 || limit > max) throw new McpError(-32602, "limit is outside the allowed range");
+                boolean found = false;
+                for (QuestRepository.ChapterDocument chapter : chapters) {
+                    Object rawQuests = chapter.data().get("quests");
+                    if (!(rawQuests instanceof List<?> questList)) continue;
+                    String chapterTitle = chapter.data().get("title") instanceof String s ? s : chapter.file();
+                    for (Object rawQuest : questList) {
+                        if (!(rawQuest instanceof Map<?, ?> quest)) continue;
+                        String id = scalar(quest.get("id"));
+                        String title = scalar(quest.get("title"));
+                        String description = scalar(quest.get("description"));
+                        if ("questbook_get_quest".equals(name) && !requestedId.equals(id)) continue;
+                        if ("questbook_search".equals(name)) {
+                            String haystack = (id + " " + title + " " + description + " " + JSON.toJson(quest))
+                                .toLowerCase(java.util.Locale.ROOT);
+                            if (!haystack.contains(query)) continue;
+                        }
+                        if ("questbook_get_quest".equals(name)) {
+                            JsonObject item = new JsonObject();
+                            item.addProperty("chapter_file", chapter.file());
+                            item.addProperty("chapter_title", chapterTitle);
+                            item.add("quest", toJson(quest));
+                            data.add("result", item);
+                            found = true; break;
+                        }
+                        JsonObject item = new JsonObject();
+                        item.addProperty("id", id == null ? "" : id);
+                        if (title != null) item.addProperty("title", title);
+                        if (description != null) item.addProperty("description", description);
+                        item.addProperty("chapter_file", chapter.file());
+                        item.addProperty("chapter_title", chapterTitle);
+                        item.addProperty("task_count", quest.get("tasks") instanceof List<?> tasks ? tasks.size() : 0);
+                        item.addProperty("reward_count", quest.get("rewards") instanceof List<?> rewards ? rewards.size() : 0);
+                        item.add("dependencies", toJson(quest.get("dependencies")));
+                        results.add(item);
+                        if (results.size() >= limit) break;
+                    }
+                    if (found || results.size() >= limit) break;
+                }
+                if ("questbook_get_quest".equals(name)) {
+                    if (!found) throw new McpError(-32004, "Quest not found: " + requestedId);
+                } else {
+                    data.add("results", results);
+                    data.addProperty("returned", results.size());
+                    data.addProperty("limit", limit);
+                }
+            } catch (McpError e) { throw e; }
+            catch (java.io.IOException | IllegalArgumentException e) {
+                throw new McpError(-32010, "Could not query quest definitions: " + e.getMessage());
+            }
         } else throw new McpError(-32602, "Unknown tool: " + name);
         JsonObject result = new JsonObject(), text = new JsonObject();
         JsonArray content = new JsonArray(); text.addProperty("type", "text");
         text.addProperty("text", JSON.toJson(data)); content.add(text);
         result.add("content", content); result.add("structuredContent", data);
         result.addProperty("isError", false); return result;
+    }
+
+    private static String scalar(Object value) {
+        if (value == null) return null;
+        if (value instanceof SnbtCodec.TypedNumber n) return n.value();
+        return value.toString();
+    }
+
+    private static JsonElement toJson(Object value) {
+        if (value == null) return JsonNull.INSTANCE;
+        if (value instanceof Map<?, ?> map) {
+            JsonObject object = new JsonObject();
+            map.forEach((key, child) -> object.add(String.valueOf(key), toJson(child)));
+            return object;
+        }
+        if (value instanceof List<?> list) {
+            JsonArray array = new JsonArray();
+            list.forEach(child -> array.add(toJson(child)));
+            return array;
+        }
+        if (value instanceof SnbtCodec.TypedArray array) {
+            JsonObject typed = new JsonObject();
+            typed.addProperty("nbt_array_type", String.valueOf(array.kind()));
+            JsonArray values = new JsonArray();
+            array.values().forEach(child -> values.add(toJson(child)));
+            typed.add("values", values);
+            return typed;
+        }
+        if (value instanceof SnbtCodec.TypedNumber number) {
+            JsonObject typed = new JsonObject();
+            typed.addProperty("value", number.value());
+            typed.addProperty("suffix", String.valueOf(number.suffix()));
+            return typed;
+        }
+        if (value instanceof Boolean bool) return new JsonPrimitive(bool);
+        if (value instanceof Number number) return new JsonPrimitive(number);
+        return new JsonPrimitive(value.toString());
     }
 
     private static <T> T onServerThread(java.util.function.Function<MinecraftServer, T> action) throws McpError {

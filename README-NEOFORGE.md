@@ -112,3 +112,13 @@ The repository uses SHA-256 revisions for optimistic concurrency, validates chap
 structure and unique quest IDs, rejects path traversal and symlink chapter files,
 limits chapter files to 8 MiB, and creates a timestamped backup before replacing
 an existing chapter. Player-progress files are not accessed.
+
+
+### Read-only quest inspection tools
+
+The embedded MCP endpoint now also exposes:
+- `questbook_list_quests`: paginated quest summaries, optionally scoped to a chapter file.
+- `questbook_get_quest`: retrieve a complete quest definition by quest ID, including task, reward, dependency, and other raw fields.
+- `questbook_search`: case-insensitive search across quest IDs, titles, descriptions, tasks, rewards, and serialized definition content.
+
+These tools only read chapter SNBT. They do not modify quest files or player progress. The chapter filename and quest ID are returned with results so clients can resolve context. SNBT typed numeric values and typed arrays are represented explicitly in the structured JSON response.
