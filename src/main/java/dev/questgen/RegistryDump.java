@@ -56,8 +56,8 @@ import java.util.stream.Stream;
 public final class RegistryDump {
     private static final String MOD_ID = "questgen";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
-    private static DumpProgress activeProgress;
-    private static MinecraftServer pendingStartupServer;
+    private static volatile DumpProgress activeProgress;
+    private static volatile MinecraftServer pendingStartupServer;
     private static int startupDelayTicks;
     private static volatile String exportState = "idle";
     private static volatile String exportMessage = "";
