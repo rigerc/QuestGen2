@@ -186,7 +186,17 @@ public final class RegistrySnapshotExporter {
                 var encoded = LootTable.DIRECT_CODEC.encodeStart(ops, table);
                 if (encoded.result().isPresent()) {
                     properties.addProperty("definition_status", table == LootTable.EMPTY ? "empty_or_missing" : "complete");
-                    properties.add("definition", encoded.result().get());
+                    JsonElement definition = encoded.result().get();
+                    properties.add("definition", definition);
+                    if ("entity".equals(ownerType)) {
+                        Set<String> possibleDrops = new TreeSet<>();
+                        collectLootItems(definition, possibleDrops);
+                        for (String itemId : possibleDrops)
+                            if (BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemId)))
+                                collector.addRelationship(itemId, ownerId, "DROPPED_BY",
+                                    new DataProvenance(lootId, DataProvenance.Confidence.CONFIRMED,
+                                        "Item entry in entity loot table; conditions and weights determine actual drop chance"));
+                    }
                 } else {
                     properties.addProperty("definition_status", "partial");
                     properties.add("definition", JsonNull.INSTANCE);
@@ -203,6 +213,21 @@ public final class RegistrySnapshotExporter {
         collector.addRelationship(ownerId, lootId, "HAS_LOOT_TABLE",
             new DataProvenance(ownerId, DataProvenance.Confidence.CONFIRMED,
                 ownerType + " default loot table reference"));
+    }
+
+    private static void collectLootItems(JsonElement element, Set<String> itemIds) {
+        if (element == null || element.isJsonNull()) return;
+        if (element.isJsonObject()) {
+            JsonObject object = element.getAsJsonObject();
+            if (object.has("type") && object.has("name")
+                    && "minecraft:item".equals(object.get("type").getAsString())
+                    && object.get("name").isJsonPrimitive())
+                itemIds.add(object.get("name").getAsString());
+            for (Map.Entry<String, JsonElement> entry : object.entrySet())
+                collectLootItems(entry.getValue(), itemIds);
+        } else if (element.isJsonArray()) {
+            for (JsonElement child : element.getAsJsonArray()) collectLootItems(child, itemIds);
+        }
     }
 
     private static void addRawRegistry(QuestDataCollector collector, String dataset, String type,
