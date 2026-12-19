@@ -49,7 +49,8 @@ public final class RegistrySnapshotExporter {
         addRegistryTags(collector, BuiltInRegistries.FLUID, BuiltInRegistries.FLUID::getKey, "fluid", "minecraft:fluid");
         var biomeRegistry = server.registryAccess().registryOrThrow(Registries.BIOME);
         addRegistryTags(collector, biomeRegistry, biomeRegistry::getKey, "biome", "minecraft:worldgen/biome");
-        addEntities(collector, entities);
+        Set<String> seenLootTables = new HashSet<>();
+        addEntities(collector, entities, seenLootTables);
         addMods(collector);
         addRawRegistry(collector, "dimensions", "dimension", "minecraft:dimension_type", dimensions);
         addRawRegistry(collector, "biomes", "biome", "minecraft:worldgen/biome", biomes);
@@ -146,15 +147,41 @@ public final class RegistrySnapshotExporter {
         }
     }
 
-    private static void addEntities(QuestDataCollector collector, JsonObject source) {
+    private static void addEntities(QuestDataCollector collector, JsonObject source, Set<String> seenLootTables) {
         for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
             JsonObject record = base(entry.getKey(), "entity", "minecraft:entity_type");
             JsonObject properties = entry.getValue().isJsonObject()
                 ? entry.getValue().getAsJsonObject().deepCopy() : new JsonObject();
             record.addProperty("display_name", properties.has("name") ? properties.get("name").getAsString() : entry.getKey());
+            try {
+                var entityType = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(entry.getKey()));
+                var lootKey = entityType.getDefaultLootTable();
+                if (lootKey != null) {
+                    String lootId = lootKey.location().toString();
+                    properties.addProperty("loot_table_id", lootId);
+                    addLootTableReference(collector, lootId, entry.getKey(), "entity", seenLootTables);
+                }
+            } catch (RuntimeException exception) {
+                collector.diagnostic("loot_tables", entry.getKey() + ": entity loot table reference unavailable: " + exception.getMessage());
+            }
             record.add("properties", properties);
             collector.addRecord("entities", record);
         }
+    }
+
+    private static void addLootTableReference(QuestDataCollector collector, String lootId,
+            String ownerId, String ownerType, Set<String> seenLootTables) {
+        if (seenLootTables.add(lootId)) {
+            JsonObject loot = base(lootId, "loot_table", "minecraft:loot_table");
+            loot.addProperty("display_name", lootId);
+            JsonObject properties = new JsonObject();
+            properties.addProperty("definition_status", "identifier_only");
+            loot.add("properties", properties);
+            collector.addRecord("loot_tables", loot);
+        }
+        collector.addRelationship(ownerId, lootId, "HAS_LOOT_TABLE",
+            new DataProvenance(ownerId, DataProvenance.Confidence.CONFIRMED,
+                ownerType + " default loot table reference"));
     }
 
     private static void addRawRegistry(QuestDataCollector collector, String dataset, String type,
@@ -189,6 +216,16 @@ public final class RegistrySnapshotExporter {
                 collector.addRelationship(id.toString(), itemId, "HAS_ITEM_FORM",
                     new DataProvenance(id.toString(), DataProvenance.Confidence.CONFIRMED,
                         "Block's registered item form"));
+            }
+            try {
+                var lootKey = block.getLootTable();
+                if (lootKey != null) {
+                    String lootId = lootKey.location().toString();
+                    properties.addProperty("loot_table_id", lootId);
+                    addLootTableReference(collector, lootId, id.toString(), "block", seenLootTables);
+                }
+            } catch (RuntimeException exception) {
+                collector.diagnostic("loot_tables", id + ": block loot table reference unavailable: " + exception.getMessage());
             }
             record.add("properties", properties);
             collector.addRecord("blocks", record);
