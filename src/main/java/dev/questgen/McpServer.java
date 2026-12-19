@@ -663,9 +663,10 @@ public final class McpServer {
             JsonObject pointer = JSON.fromJson(Files.readString(latest, StandardCharsets.UTF_8), JsonObject.class);
             String id = pointer.get("export_id").getAsString();
             if (!id.matches("[0-9]+-[a-f0-9]{8}")) throw new java.io.IOException("Invalid snapshot pointer");
-            Path directory = root.resolve("snapshots").resolve(id).normalize();
+            Path snapshots = root.resolve("snapshots").normalize();
+            Path directory = snapshots.resolve(id).normalize();
             Path manifestPath = directory.resolve("manifest.json").normalize();
-            if (!manifestPath.startsWith(directory) || Files.isSymbolicLink(directory)
+            if (Files.isSymbolicLink(snapshots) || !manifestPath.startsWith(directory) || Files.isSymbolicLink(directory)
                     || Files.isSymbolicLink(manifestPath) || !Files.isRegularFile(manifestPath))
                 throw new java.io.IOException("Snapshot manifest is unavailable");
             JsonObject manifest = JSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
@@ -685,8 +686,11 @@ public final class McpServer {
             if (!id.matches("[0-9]+-[a-f0-9]{8}")) throw new java.io.IOException("Invalid snapshot identifier");
             if (manifest == null) {
                 Path root = current.getServerDirectory().resolve("config/questgen/exports").toAbsolutePath().normalize();
-                Path manifestPath = root.resolve("snapshots").resolve(id).resolve("manifest.json").normalize();
-                if (Files.isSymbolicLink(manifestPath) || !Files.isRegularFile(manifestPath))
+                Path snapshots = root.resolve("snapshots").normalize();
+                Path directory = snapshots.resolve(id).normalize();
+                Path manifestPath = directory.resolve("manifest.json").normalize();
+                if (Files.isSymbolicLink(snapshots) || Files.isSymbolicLink(directory)
+                        || Files.isSymbolicLink(manifestPath) || !Files.isRegularFile(manifestPath))
                     throw new java.io.IOException("Snapshot not found");
                 manifest = JSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
                 if (!id.equals(manifest.get("export_id").getAsString())) throw new java.io.IOException("Snapshot identity mismatch");
@@ -694,11 +698,21 @@ public final class McpServer {
             JsonObject datasets = manifest.getAsJsonObject("datasets");
             if (datasets == null || !datasets.has(dataset)) throw new java.io.IOException("Dataset not present in snapshot: " + dataset);
             Path root = current.getServerDirectory().resolve("config/questgen/exports").toAbsolutePath().normalize();
-            Path directory = root.resolve("snapshots").resolve(id).normalize();
+            Path snapshots = root.resolve("snapshots").normalize();
+            Path directory = snapshots.resolve(id).normalize();
             Path file = directory.resolve(dataset + ".json").normalize();
-            if (!file.startsWith(directory) || Files.isSymbolicLink(directory) || Files.isSymbolicLink(file)
-                    || !Files.isRegularFile(file)) throw new java.io.IOException("Dataset file is unavailable");
-            JsonElement parsed = JSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonElement.class);
+            if (Files.isSymbolicLink(snapshots) || !file.startsWith(directory) || Files.isSymbolicLink(directory)
+                    || Files.isSymbolicLink(file) || !Files.isRegularFile(file))
+                throw new java.io.IOException("Dataset file is unavailable");
+            String raw = Files.readString(file, StandardCharsets.UTF_8);
+            JsonObject datasetDetails = manifest.getAsJsonObject("datasets").getAsJsonObject(dataset);
+            String expectedHash = datasetDetails.get("sha256").getAsString();
+            String actualHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(raw.getBytes(StandardCharsets.UTF_8)));
+            if (!MessageDigest.isEqual(expectedHash.getBytes(StandardCharsets.UTF_8),
+                    actualHash.getBytes(StandardCharsets.UTF_8)))
+                throw new java.io.IOException("Dataset checksum mismatch");
+            JsonElement parsed = JSON.fromJson(raw, JsonElement.class);
             if (parsed == null || !parsed.isJsonArray()) throw new java.io.IOException("Dataset is not a JSON array");
             JsonArray records = parsed.getAsJsonArray();
             if (offset < 0 || offset > records.size()) throw new java.io.IOException("Cursor offset is out of range");
