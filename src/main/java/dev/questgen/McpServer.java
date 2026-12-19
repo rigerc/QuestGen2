@@ -16,6 +16,7 @@ import java.security.*;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Set;
+import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -216,7 +217,7 @@ public final class McpServer {
         createRequired.add("file"); createRequired.add("quest_snbt"); createRequired.add("expected_revision"); createQuestSchema.add("required", createRequired);
         tools.add(tool("questbook_create_quest", "Append a complete quest SNBT compound to a chapter using revision-checked backup persistence.", createQuestSchema));
         JsonObject updateQuestSchema = schema(false), updateQuestProps = new JsonObject();
-        updateQuestProps.add("file", chapterFileArg); updateQuestProps.add("quest_id", new JsonPrimitive(""));
+        updateQuestProps.add("file", chapterFileArg); JsonObject updateIdArg = new JsonObject(); updateIdArg.addProperty("type", "string"); updateQuestProps.add("quest_id", updateIdArg);
         JsonObject updateSnbtArg = new JsonObject(); updateSnbtArg.addProperty("type", "string");
         updateQuestProps.add("quest_snbt", updateSnbtArg); updateQuestProps.add("expected_revision", revisionArg); updateQuestSchema.add("properties", updateQuestProps);
         JsonArray updateRequired = new JsonArray(); updateRequired.add("file"); updateRequired.add("quest_id"); updateRequired.add("quest_snbt"); updateRequired.add("expected_revision"); updateQuestSchema.add("required", updateRequired);
