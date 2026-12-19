@@ -17,6 +17,8 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Set;
 import java.util.List;
+import java.util.Map;
+import java.util.HexFormat;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -533,8 +535,8 @@ public final class McpServer {
                 d.addProperty("id", BuiltInRegistries.ITEM.getKey(item).toString());
                 d.addProperty("name", stack.getHoverName().getString());
                 d.addProperty("description_id", item.getDescriptionId());
-                d.addProperty("max_stack_size", item.getMaxStackSize());
-                d.addProperty("max_damage", item.getMaxDamage());
+                d.addProperty("max_stack_size", item.getMaxStackSize(stack));
+                d.addProperty("max_damage", item.getMaxDamage(stack));
                 d.addProperty("rarity", stack.getRarity().toString());
                 JsonArray tags = new JsonArray();
                 try (var stream = BuiltInRegistries.ITEM.getTags()) {
