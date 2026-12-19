@@ -53,13 +53,13 @@ The mod also exports the live server registries automatically shortly after star
 /questgen dump
 ```
 
-The five compatibility files are written to `config/questgen/registry-export/`: `items.json`, `item_tags.json`, `entities.json`, `dimensions.json`, and `biomes.json`. From the QuestGen2 repository, collect them into the selected Python pack state with:
+The five compatibility files are written to `config/questgen/registry-export/`: `items.json`, `item_tags.json`, `entities.json`, `dimensions.json`, and `biomes.json`. A separate normalized snapshot is atomically published under `config/questgen/exports/snapshots/`, with a manifest, checksums, progression relationships and retention of the last three successful snapshots. From the QuestGen2 repository, collect the compatibility files into the selected Python pack state with:
 
 ```bash
 python3 questgen.py dump --collect
 ```
 
-The automatic registry export does not automatically run quest generation. See [docs/NEOFORGE_REGISTRY_DUMP.md](docs/NEOFORGE_REGISTRY_DUMP.md) for the exported fields, file layout, collector workflow, and operational limitations.
+The automatic registry export does not automatically run quest generation. See [docs/NEOFORGE_REGISTRY_DUMP.md](docs/NEOFORGE_REGISTRY_DUMP.md) for the compatibility dump fields and collector workflow, and [docs/REGISTRY_EXPORT.md](docs/REGISTRY_EXPORT.md) for normalized snapshot datasets, coverage and limitations.
 
 
 ## Full AI-agent workflow
@@ -82,9 +82,9 @@ Set the JVM property `-Dquestgen.capture.exit=true` (the Riven-packs capture hel
 The capture property is intended for a supervised, disposable or maintenance-window dedicated server. The server must be stopped before capture starts. Back up the world and stop all other server processes first; the capture script refuses to run unless the configured `level-name` world already contains `level.dat`. It reuses that save and does not create, reset or delete worlds. See [docs/HEADLESS_CAPTURE.md](docs/HEADLESS_CAPTURE.md) for the complete installation and orchestration workflow.
 
 
-## Embedded MCP server (initial implementation)
+## Embedded MCP server
 
-QuestGen2 starts a local MCP Streamable HTTP endpoint when the Minecraft server reaches the started state. It stops the endpoint during server shutdown.
+QuestGen2 starts a local MCP Streamable HTTP endpoint when the Minecraft server reaches the started state and stops it during server shutdown.
 
 - Bind address: `127.0.0.1` only
 - Default port: `8765`
@@ -94,11 +94,15 @@ QuestGen2 starts a local MCP Streamable HTTP endpoint when the Minecraft server 
 
 On first startup, QuestGen creates `config/questgen/mcp.json` with a randomly generated 256-bit bearer token. Keep this file private. The endpoint rejects requests with an HTTP Origin header and requires authentication on every POST.
 
-The first MCP increment exposes:
-- `questgen_status`: Minecraft server and registry status.
-- `registry_search_items`: search registered items by ID or display name (maximum 200 results).
+The endpoint exposes server status, live registry/world inspection, read-only questbook inspection, and revision-checked quest authoring. It also exposes normalized registry snapshot jobs and data retrieval:
+- `export_registry_snapshot`: queue a complete runtime registry capture.
+- `get_export_status` and `get_export_manifest`: inspect job progress and snapshot coverage.
+- `get_export_page`: retrieve snapshot-bound pages with checksummed datasets.
+- `export_quest_context`: assemble a focused context for exploration, combat, technology, resource gathering, magic, automation or complete questline design.
 
-This is the MCP transport and registry foundation, not the complete planned QuestGen2 toolset. Quest editing, generation, validation, progression, export, and transactional backups remain subsequent implementation work. The endpoint currently uses stateless JSON responses for Streamable HTTP and does not implement server-sent event streaming or resumable sessions.
+The normalized export includes registries, tags, recipe predicates and outputs, entity spawn/loot associations, world-generation structures and features, fluids, FTB quest definitions, and provenance-aware progression relationships. Incomplete capabilities are explicitly marked in the manifest; see [docs/REGISTRY_EXPORT.md](docs/REGISTRY_EXPORT.md) and [docs/MCP_SERVER.md](docs/MCP_SERVER.md).
+
+The endpoint currently uses stateless JSON responses for Streamable HTTP and does not implement server-sent event streaming or resumable sessions.
 
 
 ### Quest-definition repository
@@ -111,7 +115,8 @@ lossless SNBT text. Writes are not yet exposed as MCP tools.
 The repository uses SHA-256 revisions for optimistic concurrency, validates chapter
 structure and unique quest IDs, rejects path traversal and symlink chapter files,
 limits chapter files to 8 MiB, and creates a timestamped backup before replacing
-an existing chapter. Player-progress files are not accessed.
+an existing chapter. The MCP endpoint exposes create, update and delete operations
+with revision checks. Player-progress files are not accessed.
 
 
 ### Read-only quest inspection tools
