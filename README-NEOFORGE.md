@@ -134,3 +134,13 @@ The MCP endpoint also exposes live server registry queries:
 - `world_list_dimensions`: list loaded dimensions, dimension-type properties, and biome-source possibilities.
 
 These queries execute on the Minecraft server thread and read the active registries. Entity attributes are default/base attributes, not runtime attributes of spawned entities. Biome lists describe the active biome registry; dimension biome lists describe the loaded dimension generators.
+
+
+## Quest authoring tools
+
+Quest authoring is exposed as explicit, revision-checked mutations:
+- `questbook_create_quest`: append one complete quest SNBT compound to an existing chapter.
+- `questbook_update_quest`: replace a complete quest SNBT compound while preserving its quest ID.
+- `questbook_delete_quest`: delete by quest ID; deletion is refused if another quest in that chapter lists it as a dependency.
+
+Every mutation requires `file` and the `expected_revision` returned by chapter reads. Create and update also require `quest_snbt`, containing one complete SNBT compound with an `id`. Mutations use the repository's backup-before-write and atomic replacement path. Stale revisions are rejected; callers must reload and reconcile rather than retrying blindly. These tools change chapter definition files only; they do not edit player progress. Quest structure beyond unique IDs and basic dependency sanity is caller-supplied SNBT, so use `questbook_get_chapter` as the source of valid schema examples for the installed FTB Quests version.
