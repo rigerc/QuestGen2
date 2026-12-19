@@ -22,47 +22,64 @@ Configure an MCP client that supports Streamable HTTP with:
 
 The endpoint is local-only and rejects browser-originated requests.
 
-## Initial tools
+## Questbook inspection and authoring
+
+Read-only tools:
+- `questbook_list_chapters`
+- `questbook_get_chapter` (required `file`; returns revision and SNBT)
+- `questbook_list_quests` (optional `chapter_file`, optional `limit` 1–500)
+- `questbook_get_quest` (required `quest_id`)
+- `questbook_search` (required `query`, optional `limit` 1–200)
+
+Revision-checked authoring tools:
+- `questbook_create_quest`
+- `questbook_update_quest`
+- `questbook_delete_quest`
+
+Mutations require the chapter filename and `expected_revision` from a fresh chapter read. Create and update also require one complete `quest_snbt` compound. Mutations use backup-before-write and atomic replacement. Stale revisions are rejected. Quest definitions are read from `config/ftbquests/quests/chapters`; player progress, inventories and player data are not accessed.
+
+## Live registry queries
 
 - `questgen_status`
-- `registry_search_items` (optional `query`, optional `limit` from 1 to 200)
-- `questbook_list_chapters`
-- `questbook_get_chapter` (required `file`, returns revision and SNBT text)
+- `registry_search_items`
+- `registry_get_item`
+- `registry_list_entities`
+- `registry_get_entity`
+- `world_list_biomes`
+- `world_list_dimensions`
 
-Minecraft registry reads are dispatched onto the Minecraft server thread. HTTP request handling runs on daemon worker threads. A server-thread operation times out after ten seconds.
+These tools read the active server registries. Entity attributes are default/base attributes, not runtime attributes of spawned entities. Biome lists describe the active biome registry; dimension biome lists describe the loaded dimension generators.
 
-## Current limitations
+## Registry snapshots and quest context
 
-This is the first transport and registry increment, not the full MCP roadmap. It currently provides stateless JSON responses to MCP POST requests. SSE streaming, resumable sessions, quest CRUD writes, generation, validation, progression, and export are not implemented yet. The Java SNBT codec and definition repository are present; the first two chapter-read tools are available. Repository writes are implemented internally with revision checks and backups but are not yet exposed over MCP.
+The normalized exporter publishes immutable snapshots beneath `config/questgen/exports/snapshots/<snapshot-id>/`. `latest.json` points to the latest successfully published manifest. Each dataset is a JSON array with a record count, coverage status and SHA-256 checksum. Publication uses a staging directory and atomic rename; the last three successful snapshots are retained.
 
+MCP tools:
+- `export_registry_snapshot`: queue a complete registry capture. The existing startup capture and `/questgen dump` command also publish snapshots.
+- `get_export_status`: return export job state and latest manifest coverage, when available.
+- `get_export_manifest`: retrieve the latest manifest.
+- `get_export_page`: retrieve a dataset page with `dataset`, optional `snapshot_id`, optional opaque `cursor`, and `page_size` (1–200).
+- `export_quest_context`: return a first-page, profile-focused view. Profiles: `exploration`, `combat`, `technology`, `resource_gathering`, `magic`, `automation`, `complete`.
 
-## Read-only quest inspection
+Cursors are bound to a snapshot ID and dataset. The server verifies the dataset SHA-256 checksum before returning records. Page reads never switch snapshots mid-pagination.
 
-Additional tools:
-- `questbook_list_quests`: optional `chapter_file`, optional `limit` (1–500; default 200).
-- `questbook_get_quest`: required `quest_id`; returns the full structured quest definition and chapter metadata.
-- `questbook_search`: required `query`, optional `limit` (1–200; default 50); searches IDs, titles, descriptions, tasks, rewards, and other serialized quest fields.
+## Snapshot coverage
 
-All questbook tools are read-only. They inspect chapter SNBT under `config/ftbquests/quests/chapters`; player progress data is not accessed.
+The generic runtime exporter currently includes item and block identities, item/block/entity/fluid/biome tags, mod inventory, living-entity default attributes, biome and loaded-dimension records, fluid identities, generic recipe inputs/outputs, and complete FTB chapter/quest SNBT definitions converted to JSON. Confirmed recipe and quest-dependency relationships are included in the progression graph. The manifest contains validation warnings, unresolved relationship references, recipe cycle diagnostics and a sample of items without a registered recipe output.
 
+Some capabilities remain explicitly partial:
+- Recipe serializer IDs, custom ingredient predicates, recipe conditions, machine requirements, processing duration, energy and secondary outputs require serializer- or mod-specific adapters. Generic ingredient alternatives are expanded for display and do not preserve the original predicate.
+- Entity spawn placement, biome spawn weights, loot tables and conditional drops are not yet extracted.
+- Structure and world-generation placement associations are not yet extracted.
+- Machine capabilities and processing systems require optional mod adapters.
+- Fluid physical properties, container mappings and conversions are not yet extracted.
+- Block hardness and harvest requirements are not yet extracted.
+- Dimension records cover currently loaded levels; they do not prove all possible world-generation placement.
 
-### Read-only registry and world inspection
+A partial or empty dataset is not evidence that the modpack contains no such content. Consult the manifest status and warnings. No player progress data is included.
 
-The MCP endpoint also exposes live server registry queries:
-- `registry_get_item`: item display name, description key, stack limit, durability, rarity, and item tags.
-- `registry_list_entities`: filter living entity types by registry ID or display name; returns base health, attack damage, armor, dimensions, summonability, fire immunity, and tags.
-- `registry_get_entity`: retrieve the same metadata for one entity ID.
-- `world_list_biomes`: list biome IDs, base temperature, precipitation, and tags, optionally filtered by ID.
-- `world_list_dimensions`: list loaded dimensions, dimension-type properties, and biome-source possibilities.
+## Runtime and threading limitations
 
-These queries execute on the Minecraft server thread and read the active registries. Entity attributes are default/base attributes, not runtime attributes of spawned entities. Biome lists describe the active biome registry; dimension biome lists describe the loaded dimension generators.
+HTTP request handling uses daemon worker threads. Live registry reads and extraction run on the Minecraft server thread. The MCP export request is queued and returns immediately, but the current extraction pass and snapshot serialization still execute synchronously during the server-side dump. Large-modpack tick impact must be profiled; cancellable background serialization and staged extraction remain future work.
 
-
-## Quest authoring tools
-
-Quest authoring is exposed as explicit, revision-checked mutations:
-- `questbook_create_quest`: append one complete quest SNBT compound to an existing chapter.
-- `questbook_update_quest`: replace a complete quest SNBT compound while preserving its quest ID.
-- `questbook_delete_quest`: delete by quest ID; deletion is refused if another quest in that chapter lists it as a dependency.
-
-Every mutation requires `file` and the `expected_revision` returned by chapter reads. Create and update also require `quest_snbt`, containing one complete SNBT compound with an `id`. Mutations use the repository's backup-before-write and atomic replacement path. Stale revisions are rejected; callers must reload and reconcile rather than retrying blindly. These tools change chapter definition files only; they do not edit player progress. Quest structure beyond unique IDs and basic dependency sanity is caller-supplied SNBT, so use `questbook_get_chapter` as the source of valid schema examples for the installed FTB Quests version.
+The MCP endpoint currently uses stateless JSON responses to POST requests. SSE streaming and resumable sessions are not implemented.
