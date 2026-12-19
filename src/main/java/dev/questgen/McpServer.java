@@ -390,7 +390,7 @@ public final class McpServer {
             data = onServerThread(s -> {
                 JsonArray entities = new JsonArray();
                 net.minecraft.core.Registry<net.minecraft.world.entity.EntityType<?>> registry = BuiltInRegistries.ENTITY_TYPE;
-                for (var key : registry.keySet().stream().sorted(java.util.Comparator.comparing(Object::toString)).toList()) {
+                for (var key : registry.keySet().stream().sorted(java.util.Comparator.comparing(net.minecraft.resources.ResourceLocation::toString)).toList()) {
                     var type = registry.get(key);
                     if (!net.minecraft.world.entity.ai.attributes.DefaultAttributes.hasSupplier(type)) continue;
                     String id = key.toString(), display = type.getDescription().getString();
