@@ -65,16 +65,16 @@ Cursors are bound to a snapshot ID and dataset. The server verifies the dataset 
 
 ## Snapshot coverage
 
-The generic runtime exporter currently includes item and block identities, item/block/entity/fluid/biome tags, mod inventory, living-entity default attributes, biome and loaded-dimension records, fluid identities, generic recipe inputs/outputs, and complete FTB chapter/quest SNBT definitions converted to JSON. Confirmed recipe and quest-dependency relationships are included in the progression graph. The manifest contains validation warnings, unresolved relationship references, recipe cycle diagnostics and a sample of items without a registered recipe output.
+The generic runtime exporter currently includes item and block identities and item forms, item/block/entity/fluid/biome tags, mod inventory, living-entity default attributes, biome spawn weights and pack sizes, structure spawn overrides, structure biome allowlists and weighted structure-set placements, loaded-dimension biome associations, fluid identities, default entity/block loot-table references and encoded loot-table definitions, generic recipe inputs/outputs and ingredient predicates, and complete FTB chapter/quest SNBT definitions converted to JSON. It also emits potential item-to-entity/block drop relationships, recipe relationships, quest dependencies, and derived mob/structure dimension relationships with provenance. The manifest contains validation warnings, unresolved relationship references, recipe cycle diagnostics and a sample of items without a registered recipe output.
 
 Some capabilities remain explicitly partial:
 - Recipe serializer IDs and original Ingredient codec predicates are preserved. Expanded item alternatives are display aids, not a replacement for the predicate. Recipe conditions, machine requirements, processing duration, energy and secondary outputs still require serializer- or mod-specific adapters.
-- Entity spawn placement and biome spawn weights are not yet extracted. Loot table IDs and block/entity references are included, but pool entries, conditions, random quantity distributions and full loot table definitions are not yet extracted.
+- Spawn placement predicates, structure-specific spawn override application at runtime, and event-driven dynamic spawn changes are not fully represented. Loot table definitions preserve pools, conditions, weights and functions; global loot modifiers and context-dependent dynamic drops are not resolved into guaranteed item outcomes.
 - Structure biome allowlists, spawn overrides and weighted structure-set placement definitions are extracted. Actual generated locations and dimension-specific placement are not observed.
 - Machine capabilities and processing systems require optional mod adapters.
 - Fluid physical properties, container mappings and conversions are not yet extracted.
 - Block hardness and harvest requirements are not yet extracted.
-- Dimension records cover currently loaded levels; they do not prove all possible world-generation placement.
+- Dimension records describe the active dimension data available to the exporter; structure and biome relationships are configuration evidence, not proof that a location has generated in a particular world.
 
 A partial or empty dataset is not evidence that the modpack contains no such content. Consult the manifest status and warnings. No player progress data is included.
 
