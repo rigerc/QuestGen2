@@ -285,7 +285,7 @@ public final class RegistrySnapshotExporter {
                         record.add("properties", properties);
                         collector.addRecord("spawn_entries", record);
                         if (knownEntities.add(entityId)) {
-                            var entityType = BuiltInRegistries.ENTITY_TYPE.get(spawn.type);
+                            var entityType = spawn.type;
                             JsonObject entity = base(entityId, "entity", "minecraft:entity_type");
                             entity.addProperty("display_name", entityType.getDescription().getString());
                             JsonObject entityProperties = new JsonObject();
