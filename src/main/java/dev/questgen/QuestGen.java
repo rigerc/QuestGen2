@@ -44,6 +44,8 @@ public final class QuestGen {
 
     public QuestGen(IEventBus modBus) {
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
+        NeoForge.EVENT_BUS.addListener(McpServer::onServerStarted);
+        NeoForge.EVENT_BUS.addListener(McpServer::onServerStopping);
         new RegistryDump();
     }
 

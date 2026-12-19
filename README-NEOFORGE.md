@@ -80,3 +80,22 @@ For automated data collection, run QuestGen2 on a NeoForge dedicated server inst
 Set the JVM property `-Dquestgen.capture.exit=true` (the Riven-packs capture helper sets it through `JAVA_TOOL_OPTIONS`). QuestGen2 waits for server startup, exports the five registry files under `config/questgen/registry-export/`, writes `config/questgen/registry-export/questgen-capture.json` atomically, and then stops the server. The marker contains `success`, completion time, summary and export filenames. A failed export writes a failure marker and also stops the server in capture mode. Without the property, the mod retains its normal behavior and never shuts down the server automatically.
 
 The capture property is intended for a supervised, disposable or maintenance-window dedicated server. The server must be stopped before capture starts. Back up the world and stop all other server processes first; the capture script refuses to run unless the configured `level-name` world already contains `level.dat`. It reuses that save and does not create, reset or delete worlds. See [docs/HEADLESS_CAPTURE.md](docs/HEADLESS_CAPTURE.md) for the complete installation and orchestration workflow.
+
+
+## Embedded MCP server (initial implementation)
+
+QuestGen2 starts a local MCP Streamable HTTP endpoint when the Minecraft server reaches the started state. It stops the endpoint during server shutdown.
+
+- Bind address: `127.0.0.1` only
+- Default port: `8765`
+- Endpoint: `http://127.0.0.1:8765/mcp`
+- Authentication: bearer token stored in `config/questgen/mcp.json`
+- Disable with `"enabled": false` in that file and restart the server.
+
+On first startup, QuestGen creates `config/questgen/mcp.json` with a randomly generated 256-bit bearer token. Keep this file private. The endpoint rejects requests with an HTTP Origin header and requires authentication on every POST.
+
+The first MCP increment exposes:
+- `questgen_status`: Minecraft server and registry status.
+- `registry_search_items`: search registered items by ID or display name (maximum 200 results).
+
+This is the MCP transport and registry foundation, not the complete planned QuestGen2 toolset. Quest editing, generation, validation, progression, export, and transactional backups remain subsequent implementation work. The endpoint currently uses stateless JSON responses for Streamable HTTP and does not implement server-sent event streaming or resumable sessions.
