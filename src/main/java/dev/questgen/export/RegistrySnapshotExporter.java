@@ -235,12 +235,17 @@ public final class RegistrySnapshotExporter {
                 input.addProperty("representation", customIngredient == null
                     ? "vanilla_expanded_alternatives" : "custom_ingredient_display_items");
                 input.addProperty("is_simple", ingredient.isSimple());
+                input.addProperty("has_no_items", ingredient.hasNoItems());
                 if (customIngredient != null)
                     input.addProperty("custom_ingredient_class", customIngredient.getClass().getName());
                 try {
-                    JsonElement predicate = Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, ingredient)
-                        .result().orElse(JsonNull.INSTANCE);
-                    input.add("predicate", predicate);
+                    var encodedPredicate = Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, ingredient);
+                    if (encodedPredicate.result().isPresent()) {
+                        input.add("predicate", encodedPredicate.result().get());
+                    } else {
+                        input.add("predicate", JsonNull.INSTANCE);
+                        collector.diagnostic("recipes", holder.id() + ": ingredient predicate serialization failed: " + encodedPredicate);
+                    }
                 } catch (RuntimeException encodeFailure) {
                     input.add("predicate", JsonNull.INSTANCE);
                     collector.diagnostic("recipes", holder.id() + ": ingredient predicate serialization failed: " + encodeFailure.getMessage());
