@@ -523,10 +523,9 @@ public final class RegistrySnapshotExporter {
         for (var holder : server.getRecipeManager().getRecipes()) {
             var recipe = holder.value();
             ItemStack result = recipe.getResultItem(server.registryAccess());
-            if (result.isEmpty()) {
-                collector.diagnostic("recipes", holder.id() + ": recipe returned an empty result stack.");
-                continue;
-            }
+            boolean hasOutput = !result.isEmpty();
+            if (!hasOutput)
+                collector.diagnostic("recipes", holder.id() + ": recipe returned an empty result stack; recipe retained without a normalized output.");
             JsonObject record = base(holder.id().toString(), "recipe", "minecraft:recipe");
             record.addProperty("display_name", holder.id().toString());
             ResourceLocation serializerId = BuiltInRegistries.RECIPE_SERIALIZER.getKey(recipe.getSerializer());
@@ -536,10 +535,12 @@ public final class RegistrySnapshotExporter {
             record.addProperty("recipe_type", typeId == null ? "unresolved" : typeId.toString());
             record.addProperty("extraction_status", "partial");
             JsonArray outputs = new JsonArray();
-            JsonObject output = new JsonObject();
-            output.addProperty("id", BuiltInRegistries.ITEM.getKey(result.getItem()).toString());
-            output.addProperty("count", result.getCount());
-            outputs.add(output);
+            if (hasOutput) {
+                JsonObject output = new JsonObject();
+                output.addProperty("id", BuiltInRegistries.ITEM.getKey(result.getItem()).toString());
+                output.addProperty("count", result.getCount());
+                outputs.add(output);
+            }
             record.add("outputs", outputs);
 
             JsonArray inputs = new JsonArray();
