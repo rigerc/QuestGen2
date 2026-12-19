@@ -180,6 +180,33 @@ public final class McpServer {
         JsonArray searchRequired = new JsonArray(); searchRequired.add("query"); searchSchema.add("required", searchRequired);
         tools.add(tool("questbook_search", "Search quest titles, descriptions, IDs, task and reward data.", searchSchema));
 
+
+        JsonObject itemSchema = schema(false), itemProps = new JsonObject();
+        JsonObject itemId = new JsonObject(); itemId.addProperty("type", "string");
+        itemProps.add("item_id", itemId); itemSchema.add("properties", itemProps);
+        JsonArray itemRequired = new JsonArray(); itemRequired.add("item_id"); itemSchema.add("required", itemRequired);
+        tools.add(tool("registry_get_item", "Get item metadata, stack size, durability, and registry tags.", itemSchema));
+
+        JsonObject entityListSchema = schema(false), entityListProps = new JsonObject();
+        JsonObject entityQuery = new JsonObject(); entityQuery.addProperty("type", "string");
+        entityListProps.add("query", entityQuery);
+        JsonObject entityLimit = new JsonObject(); entityLimit.addProperty("type", "integer");
+        entityLimit.addProperty("minimum", 1); entityLimit.addProperty("maximum", 500);
+        entityListProps.add("limit", entityLimit); entityListSchema.add("properties", entityListProps);
+        tools.add(tool("registry_list_entities", "List registered living entity types with base health, attack damage, armor, dimensions, and tags.", entityListSchema));
+
+        JsonObject entityGetSchema = schema(false), entityGetProps = new JsonObject();
+        JsonObject entityId = new JsonObject(); entityId.addProperty("type", "string");
+        entityGetProps.add("entity_id", entityId); entityGetSchema.add("properties", entityGetProps);
+        JsonArray entityRequired = new JsonArray(); entityRequired.add("entity_id"); entityGetSchema.add("required", entityRequired);
+        tools.add(tool("registry_get_entity", "Get detailed base attributes and registry metadata for one living entity type.", entityGetSchema));
+
+        JsonObject biomeSchema = schema(false), biomeProps = new JsonObject();
+        JsonObject biomeQuery = new JsonObject(); biomeQuery.addProperty("type", "string");
+        biomeProps.add("query", biomeQuery); biomeSchema.add("properties", biomeProps);
+        tools.add(tool("world_list_biomes", "List biome registry entries with temperature, precipitation, and tags.", biomeSchema));
+        tools.add(tool("world_list_dimensions", "List loaded server dimensions with dimension properties and possible biomes.", schema(false)));
+
         JsonObject result = new JsonObject(); result.add("tools", tools); return result;
     }
 
@@ -325,6 +352,132 @@ public final class McpServer {
             catch (java.io.IOException | IllegalArgumentException e) {
                 throw new McpError(-32010, "Could not query quest definitions: " + e.getMessage());
             }
+
+        } else if ("registry_get_item".equals(name)) {
+            String id = args.has("item_id") ? args.get("item_id").getAsString() : "";
+            if (id.isBlank()) throw new McpError(-32602, "Missing item_id argument");
+            data = onServerThread(s -> {
+                net.minecraft.resources.ResourceLocation key = net.minecraft.resources.ResourceLocation.tryParse(id);
+                net.minecraft.world.item.Item item = key == null ? null : BuiltInRegistries.ITEM.get(key);
+                if (item == null || item == net.minecraft.world.item.Items.AIR && !"minecraft:air".equals(id)) {
+                    throw new IllegalArgumentException("Unknown item: " + id);
+                }
+                net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(item);
+                JsonObject d = new JsonObject();
+                d.addProperty("id", BuiltInRegistries.ITEM.getKey(item).toString());
+                d.addProperty("name", stack.getHoverName().getString());
+                d.addProperty("description_id", item.getDescriptionId());
+                d.addProperty("max_stack_size", item.getMaxStackSize());
+                d.addProperty("max_damage", item.getMaxDamage());
+                d.addProperty("rarity", stack.getRarity().toString());
+                JsonArray tags = new JsonArray();
+                try (var stream = BuiltInRegistries.ITEM.getTags()) {
+                    stream.forEach(pair -> {
+                        for (var holder : pair.getSecond()) if (holder.value() == item) {
+                            tags.add(pair.getFirst().location().toString()); break;
+                        }
+                    });
+                }
+                d.add("tags", tags);
+                return d;
+            });
+        } else if ("registry_list_entities".equals(name) || "registry_get_entity".equals(name)) {
+            String query = args.has("query") ? args.get("query").getAsString().toLowerCase(java.util.Locale.ROOT) : "";
+            String requested = args.has("entity_id") ? args.get("entity_id").getAsString() : "";
+            int limit = args.has("limit") ? args.get("limit").getAsInt() : 200;
+            if ("registry_list_entities".equals(name) && (limit < 1 || limit > 500))
+                throw new McpError(-32602, "limit must be between 1 and 500");
+            data = onServerThread(s -> {
+                JsonArray entities = new JsonArray();
+                net.minecraft.core.Registry<net.minecraft.world.entity.EntityType<?>> registry = BuiltInRegistries.ENTITY_TYPE;
+                for (var key : registry.keySet().stream().sorted(java.util.Comparator.comparing(Object::toString)).toList()) {
+                    var type = registry.get(key);
+                    if (!net.minecraft.world.entity.ai.attributes.DefaultAttributes.hasSupplier(type)) continue;
+                    String id = key.toString(), display = type.getDescription().getString();
+                    if ("registry_get_entity".equals(name) && !requested.equals(id)) continue;
+                    if ("registry_list_entities".equals(name) && !id.toLowerCase(java.util.Locale.ROOT).contains(query)
+                            && !display.toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
+                    @SuppressWarnings("unchecked")
+                    var livingType = (net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.LivingEntity>) type;
+                    var attrs = net.minecraft.world.entity.ai.attributes.DefaultAttributes.getSupplier(livingType);
+                    JsonObject entry = new JsonObject();
+                    entry.addProperty("id", id); entry.addProperty("name", display);
+                    entry.addProperty("category", type.getCategory().getName());
+                    entry.addProperty("base_health", attrs.hasAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH)
+                        ? attrs.getValue(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH) : 0);
+                    entry.addProperty("base_attack_damage", attrs.hasAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)
+                        ? attrs.getValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE) : 0);
+                    entry.addProperty("base_armor", attrs.hasAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)
+                        ? attrs.getValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR) : 0);
+                    entry.addProperty("width", type.getWidth()); entry.addProperty("height", type.getHeight());
+                    entry.addProperty("summonable", type.canSummon()); entry.addProperty("fire_immune", type.fireImmune());
+                    JsonArray tags = new JsonArray();
+                    try (var tagStream = registry.getTags()) {
+                        tagStream.forEach(pair -> {
+                            for (var holder : pair.getSecond()) if (holder.value() == type) {
+                                tags.add(pair.getFirst().location().toString()); break;
+                            }
+                        });
+                    }
+                    entry.add("tags", tags); entities.add(entry);
+                    if ("registry_get_entity".equals(name) || entities.size() >= limit) break;
+                }
+                if ("registry_get_entity".equals(name)) {
+                    if (entities.isEmpty()) throw new IllegalArgumentException("Unknown living entity: " + requested);
+                    return entities.get(0).getAsJsonObject();
+                }
+                JsonObject d = new JsonObject(); d.add("entities", entities); d.addProperty("returned", entities.size());
+                d.addProperty("limit", limit); return d;
+            });
+        } else if ("world_list_biomes".equals(name)) {
+            String query = args.has("query") ? args.get("query").getAsString().toLowerCase(java.util.Locale.ROOT) : "";
+            data = onServerThread(s -> {
+                var registry = s.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
+                JsonArray biomes = new JsonArray();
+                for (var key : registry.keySet().stream().sorted(java.util.Comparator.comparing(Object::toString)).toList()) {
+                    var biome = registry.get(key); String id = key.toString();
+                    if (!id.toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
+                    JsonObject entry = new JsonObject(); entry.addProperty("id", id);
+                    entry.addProperty("temperature", biome.getBaseTemperature());
+                    entry.addProperty("precipitation", biome.hasPrecipitation());
+                    JsonArray tags = new JsonArray();
+                    try (var stream = registry.getTags()) {
+                        stream.forEach(pair -> {
+                            for (var holder : pair.getSecond()) if (holder.value() == biome) {
+                                tags.add(pair.getFirst().location().toString()); break;
+                            }
+                        });
+                    }
+                    entry.add("tags", tags); biomes.add(entry);
+                }
+                JsonObject d = new JsonObject(); d.add("biomes", biomes); d.addProperty("returned", biomes.size());
+                return d;
+            });
+        } else if ("world_list_dimensions".equals(name)) {
+            data = onServerThread(s -> {
+                JsonArray dimensions = new JsonArray();
+                for (var level : s.getAllLevels()) {
+                    JsonObject entry = new JsonObject(); String id = level.dimension().location().toString();
+                    entry.addProperty("id", id);
+                    var type = level.dimensionType();
+                    entry.addProperty("has_ceiling", type.hasCeiling());
+                    entry.addProperty("has_skylight", type.hasSkyLight());
+                    entry.addProperty("ultrawarm", type.ultraWarm());
+                    entry.addProperty("natural", type.natural());
+                    entry.addProperty("bed_works", type.bedWorks());
+                    entry.addProperty("respawn_anchor_works", type.respawnAnchorWorks());
+                    entry.addProperty("piglin_safe", type.piglinSafe());
+                    entry.addProperty("min_y", type.minY()); entry.addProperty("height", type.height());
+                    entry.addProperty("coordinate_scale", type.coordinateScale());
+                    JsonArray biomes = new JsonArray();
+                    level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes().stream()
+                        .map(net.minecraft.core.Holder::unwrapKey).flatMap(java.util.Optional::stream)
+                        .map(k -> k.location().toString()).sorted().forEach(biomes::add);
+                    entry.add("possible_biomes", biomes); dimensions.add(entry);
+                }
+                JsonObject d = new JsonObject(); d.add("dimensions", dimensions);
+                d.addProperty("returned", dimensions.size()); return d;
+            });
         } else throw new McpError(-32602, "Unknown tool: " + name);
         JsonObject result = new JsonObject(), text = new JsonObject();
         JsonArray content = new JsonArray(); text.addProperty("type", "text");
