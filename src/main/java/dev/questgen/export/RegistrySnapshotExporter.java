@@ -6,6 +6,7 @@ import dev.questgen.adapter.AdapterRegistry;
 import dev.questgen.data.*;
 import dev.questgen.graph.ProgressionGraphBuilder;
 import dev.questgen.QuestRepository;
+import dev.questgen.SnbtCodec;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
