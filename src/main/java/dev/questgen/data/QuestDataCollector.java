@@ -16,7 +16,9 @@ public final class QuestDataCollector {
         Objects.requireNonNull(dataset, "dataset");
         Objects.requireNonNull(record, "record");
         String id = requiredString(record, "id");
-        datasets.computeIfAbsent(dataset, ignored -> new TreeMap<>()).put(id, record.deepCopy());
+        NavigableMap<String, JsonObject> records = datasets.computeIfAbsent(dataset, ignored -> new TreeMap<>());
+        if (records.putIfAbsent(id, record.deepCopy()) != null)
+            diagnostic(dataset, "Duplicate record identifier: " + id);
     }
 
     public void addRelationship(String source, String target, String type, DataProvenance provenance) {
