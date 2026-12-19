@@ -58,6 +58,10 @@ public final class QuestDataCollector {
         return Collections.unmodifiableMap(copy);
     }
 
+    public void ensureDataset(String dataset) {
+        datasets.computeIfAbsent(Objects.requireNonNull(dataset), ignored -> new TreeMap<>());
+    }
+
     public int count(String dataset) {
         return datasets.getOrDefault(dataset, Collections.emptyNavigableMap()).size();
     }
