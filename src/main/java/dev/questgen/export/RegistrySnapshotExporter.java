@@ -39,6 +39,9 @@ public final class RegistrySnapshotExporter {
         addQuestbook(collector, server);
         // These capabilities need dedicated runtime APIs. Empty is not interpreted
         // as proof that the pack has no such content.
+        collector.ensureDataset("loot_tables");
+        collector.ensureDataset("structures");
+        collector.ensureDataset("machines");
         collector.diagnostic("loot_tables", "Loot table registry and conditional pool extraction are not implemented yet.");
         collector.diagnostic("structures", "Configured and placed structure generation associations are not implemented yet.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
