@@ -6,6 +6,8 @@ import dev.questgen.data.*;
 import dev.questgen.graph.ProgressionGraphBuilder;
 import dev.questgen.QuestRepository;
 import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -15,6 +17,7 @@ import net.neoforged.fml.ModList;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * Converts runtime registry data into detached, normalized records and publishes
@@ -30,7 +33,13 @@ public final class RegistrySnapshotExporter {
         QuestDataCollector collector = new QuestDataCollector();
         addItems(collector, items);
         addTags(collector, itemTags);
+        addRegistryTags(collector, BuiltInRegistries.BLOCK, BuiltInRegistries.BLOCK::getKey, "block", "minecraft:block");
+        addRegistryTags(collector, BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.ENTITY_TYPE::getKey, "entity", "minecraft:entity_type");
+        addRegistryTags(collector, BuiltInRegistries.FLUID, BuiltInRegistries.FLUID::getKey, "fluid", "minecraft:fluid");
+        addRegistryTags(collector, server.registryAccess().registryOrThrow(Registries.BIOME),
+            server.registryAccess().registryOrThrow(Registries.BIOME)::getKey, "biome", "minecraft:worldgen/biome");
         addEntities(collector, entities);
+        addMods(collector);
         addRawRegistry(collector, "dimensions", "dimension", "minecraft:dimension_type", dimensions);
         addRawRegistry(collector, "biomes", "biome", "minecraft:worldgen/biome", biomes);
         addBlocks(collector);
@@ -80,12 +89,48 @@ public final class RegistrySnapshotExporter {
 
     private static void addTags(QuestDataCollector collector, JsonObject source) {
         for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
-            JsonObject record = base(entry.getKey(), "tag", "minecraft:item");
+            String tagId = "tag:" + entry.getKey();
+            JsonObject record = base(tagId, "tag", "minecraft:item");
             record.add("members", entry.getValue().deepCopy());
             collector.addRecord("tags", record);
             if (entry.getValue().isJsonArray()) for (JsonElement member : entry.getValue().getAsJsonArray())
-                collector.addRelationship(member.getAsString(), "tag:" + entry.getKey(), "MEMBER_OF",
+                collector.addRelationship(member.getAsString(), tagId, "MEMBER_OF",
                     new DataProvenance(entry.getKey(), DataProvenance.Confidence.CONFIRMED, "Runtime item tag membership"));
+        }
+    }
+
+    private static <T> void addRegistryTags(QuestDataCollector collector, Registry<T> registry,
+            Function<T, ResourceLocation> idFunction, String kind, String registryId) {
+        try (var stream = registry.getTags()) {
+            stream.forEach(pair -> {
+                String tag = pair.getFirst().location().toString();
+                String tagId = kind + "_tag:" + tag;
+                JsonObject record = base(tagId, "tag", registryId);
+                JsonArray members = new JsonArray();
+                for (Holder<T> holder : pair.getSecond()) {
+                    String member = idFunction.apply(holder.value()).toString();
+                    members.add(member);
+                    collector.addRelationship(member, tagId, "MEMBER_OF",
+                        new DataProvenance(tag, DataProvenance.Confidence.CONFIRMED,
+                            "Runtime " + kind + " tag membership"));
+                }
+                record.add("members", members);
+                collector.addRecord("tags", record);
+            });
+        } catch (RuntimeException exception) {
+            collector.diagnostic("tags", kind + " tag extraction failed: " + exception.getMessage());
+        }
+    }
+
+    private static void addMods(QuestDataCollector collector) {
+        for (var mod : ModList.get().getMods()) {
+            String id = mod.getModId();
+            JsonObject record = base(id, "mod", "neoforge:mod_list");
+            record.addProperty("display_name", id);
+            JsonObject properties = new JsonObject();
+            properties.addProperty("version", mod.getVersion().toString());
+            record.add("properties", properties);
+            collector.addRecord("mods", record);
         }
     }
 
@@ -131,7 +176,7 @@ public final class RegistrySnapshotExporter {
             record.add("properties", new JsonObject());
             collector.addRecord("fluids", record);
         }
-        collector.diagnostic("fluids", "Fluid registry identities are exported; physical properties, tags, containers, and conversions are not yet extracted.");
+        collector.diagnostic("fluids", "Fluid registry identities and tags are exported; physical properties, containers, and conversions are not yet extracted.");
     }
 
     private static void addRecipes(QuestDataCollector collector, MinecraftServer server) {
