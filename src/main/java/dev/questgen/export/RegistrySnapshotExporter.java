@@ -179,7 +179,7 @@ public final class RegistrySnapshotExporter {
             record.addProperty("display_name", block.getName().getString());
             JsonObject properties = new JsonObject();
             properties.addProperty("default_state", block.defaultBlockState().toString());
-            Item blockItem = block.asItem();
+            var blockItem = block.asItem();
             if (blockItem != Items.AIR) {
                 String itemId = BuiltInRegistries.ITEM.getKey(blockItem).toString();
                 properties.addProperty("item_form", itemId);
