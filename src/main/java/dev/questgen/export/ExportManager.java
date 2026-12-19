@@ -89,6 +89,8 @@ public final class ExportManager {
                 details.addProperty("failed_count", failed);
                 details.addProperty("unsupported_count", unsupported);
                 details.addProperty("extraction_timestamp", Instant.now().toString());
+                if (collector.diagnostics().containsKey(name))
+                    details.add("diagnostics", strings(collector.diagnostics().get(name)));
                 details.addProperty("sha256", sha256(encoded));
                 datasetManifest.add(name, details);
             }
