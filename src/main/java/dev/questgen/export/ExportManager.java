@@ -68,9 +68,27 @@ public final class ExportManager {
                 Files.writeString(staging.resolve(name + ".json"), encoded, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                 JsonObject details = new JsonObject();
-                boolean partial = collector.diagnostics().containsKey(name);
+                int total = entry.getValue().isJsonArray() ? entry.getValue().getAsJsonArray().size() : 1;
+                int extracted = 0, partiallyExtracted = 0, failed = 0, unsupported = 0;
+                if (entry.getValue().isJsonArray()) for (JsonElement value : entry.getValue().getAsJsonArray()) {
+                    String status = value.isJsonObject() && value.getAsJsonObject().has("extraction_status")
+                        ? value.getAsJsonObject().get("extraction_status").getAsString() : "complete";
+                    switch (status) {
+                        case "partial" -> partiallyExtracted++;
+                        case "failed" -> failed++;
+                        case "unsupported" -> unsupported++;
+                        default -> extracted++;
+                    }
+                }
+                boolean partial = collector.diagnostics().containsKey(name)
+                    || partiallyExtracted > 0 || failed > 0 || unsupported > 0;
                 details.addProperty("status", partial ? "partial" : "complete");
-                details.addProperty("count", entry.getValue().isJsonArray() ? entry.getValue().getAsJsonArray().size() : 1);
+                details.addProperty("count", total);
+                details.addProperty("extracted_count", extracted);
+                details.addProperty("partially_extracted_count", partiallyExtracted);
+                details.addProperty("failed_count", failed);
+                details.addProperty("unsupported_count", unsupported);
+                details.addProperty("extraction_timestamp", Instant.now().toString());
                 details.addProperty("sha256", sha256(encoded));
                 datasetManifest.add(name, details);
             }
