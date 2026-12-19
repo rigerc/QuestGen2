@@ -19,6 +19,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
@@ -60,6 +61,7 @@ public final class RegistrySnapshotExporter {
         addRawRegistry(collector, "biomes", "biome", "minecraft:worldgen/biome", biomes);
         addSpawns(collector, server, seenLootTables);
         addStructures(collector, server);
+        addStructureSets(collector, server);
         addBlocks(collector, seenLootTables, server);
         addFluids(collector);
         addRecipes(collector, server);
@@ -68,10 +70,11 @@ public final class RegistrySnapshotExporter {
         // as proof that the pack has no such content.
         collector.ensureDataset("loot_tables");
         collector.ensureDataset("structures");
+        collector.ensureDataset("structure_sets");
         collector.ensureDataset("machines");
         collector.ensureDataset("spawn_entries");
         collector.diagnostic("loot_tables", "Runtime loot table definitions are preserved; global loot modifiers and context-dependent dynamic drops are not resolved into guaranteed item outcomes.");
-        collector.diagnostic("structures", "Structure biome allowlists and spawn overrides are exported; structure-set placements, dimensions and actual generated locations are not yet extracted.");
+        collector.diagnostic("structures", "Structure biome allowlists and spawn overrides are exported; dimension associations are derived and actual generated locations are not observed.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
         collector.diagnostic("entities", "Living entity default attributes and default loot-table IDs are exported; spawn placement predicates and non-biome spawn overrides are not included.");
         collector.diagnostic("blocks", "Block registry identities, item forms, default loot table IDs and default-state descriptions are exported; hardness and harvest requirements are not yet extracted.");
@@ -352,6 +355,44 @@ public final class RegistrySnapshotExporter {
                 collector.addRecord("structures", record);
             } catch (RuntimeException exception) {
                 collector.diagnostic("structures", id + ": structure extraction failed: " + exception.getMessage());
+            }
+        }
+    }
+
+    private static void addStructureSets(QuestDataCollector collector, MinecraftServer server) {
+        var registry = server.registryAccess().registryOrThrow(Registries.STRUCTURE_SET);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+        for (ResourceLocation id : registry.keySet().stream()
+                .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
+            try {
+                StructureSet structureSet = registry.get(id);
+                JsonObject record = base(id.toString(), "structure_set", "minecraft:worldgen/structure_set");
+                record.addProperty("display_name", id.toString());
+                JsonObject properties = new JsonObject();
+                JsonArray structures = new JsonArray();
+                for (StructureSet.StructureSelectionEntry entry : structureSet.structures()) {
+                    entry.structure().unwrapKey().ifPresent(key -> {
+                        String structureId = key.location().toString();
+                        JsonObject selected = new JsonObject();
+                        selected.addProperty("id", structureId);
+                        selected.addProperty("weight", entry.weight());
+                        structures.add(selected);
+                        collector.addRelationship(structureId, id.toString(), "IN_STRUCTURE_SET",
+                            new DataProvenance(id.toString(), DataProvenance.Confidence.CONFIRMED,
+                                "Structure set weighted selection entry"));
+                    });
+                }
+                properties.add("structures", structures);
+                var encoded = StructureSet.DIRECT_CODEC.encodeStart(ops, structureSet);
+                if (encoded.result().isPresent()) properties.add("placement_definition", encoded.result().get());
+                else {
+                    properties.add("placement_definition", JsonNull.INSTANCE);
+                    collector.diagnostic("structure_sets", id + ": structure set codec serialization failed: " + encoded);
+                }
+                record.add("properties", properties);
+                collector.addRecord("structure_sets", record);
+            } catch (RuntimeException exception) {
+                collector.diagnostic("structure_sets", id + ": structure set extraction failed: " + exception.getMessage());
             }
         }
     }
