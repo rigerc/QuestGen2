@@ -38,6 +38,19 @@ public final class QuestDataCollector {
         diagnostics.computeIfAbsent(dataset, ignored -> new ArrayList<>()).add(message);
     }
 
+    /** Deep detached copy suitable for handing to a background serializer. */
+    public QuestDataCollector detachedCopy() {
+        QuestDataCollector copy = new QuestDataCollector();
+        datasets.forEach((name, records) -> {
+            NavigableMap<String, JsonObject> cloned = new TreeMap<>();
+            records.forEach((id, record) -> cloned.put(id, record.deepCopy()));
+            copy.datasets.put(name, cloned);
+        });
+        relationships.forEach(edge -> copy.relationships.add(edge.deepCopy()));
+        diagnostics.forEach((name, messages) -> copy.diagnostics.put(name, new ArrayList<>(messages)));
+        return copy;
+    }
+
     public Map<String, JsonElement> datasets() {
         Map<String, JsonElement> copy = new TreeMap<>();
         datasets.forEach((name, records) -> {
