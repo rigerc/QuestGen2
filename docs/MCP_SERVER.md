@@ -80,6 +80,6 @@ A partial or empty dataset is not evidence that the modpack contains no such con
 
 ## Runtime and threading limitations
 
-HTTP request handling uses daemon worker threads. Live registry reads and extraction run on the Minecraft server thread. The MCP export request is queued and returns immediately, but the current extraction pass and snapshot serialization still execute synchronously during the server-side dump. Large-modpack tick impact must be profiled; cancellable background serialization and staged extraction remain future work.
+HTTP request handling uses daemon worker threads. Live registry reads and extraction run on the Minecraft server thread. The MCP export request is queued and returns immediately. Runtime registry extraction and compatibility-dump writes execute on the Minecraft server thread; after all live objects have been converted to frozen detached JSON records, validation, graph analysis, JSON serialization, checksumming and normalized snapshot publication run on a background worker. Large-modpack extraction and compatibility-write tick impact must still be profiled. Export cancellation and incremental/staged extraction remain future work.
 
 The MCP endpoint currently uses stateless JSON responses to POST requests. SSE streaming and resumable sessions are not implemented.
