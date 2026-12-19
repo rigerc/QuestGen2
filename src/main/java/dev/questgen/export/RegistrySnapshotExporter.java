@@ -245,7 +245,8 @@ public final class RegistrySnapshotExporter {
         }
     }
 
-    private static void collectLootItems(JsonElement element, Set<String> itemIds) {
+    private static void collectLootItems(JsonElement element, Set<String> itemIds,
+            QuestDataCollector collector, String lootTableId) {
         if (element == null || element.isJsonNull()) return;
         if (element.isJsonObject()) {
             JsonObject object = element.getAsJsonObject();
@@ -258,15 +259,17 @@ public final class RegistrySnapshotExporter {
                         TagKey<net.minecraft.world.item.Item> tag = TagKey.create(Registries.ITEM, ResourceLocation.parse(name));
                         BuiltInRegistries.ITEM.getTag(tag).ifPresent(holders ->
                             holders.forEach(holder -> itemIds.add(BuiltInRegistries.ITEM.getKey(holder.value()).toString())));
-                    } catch (RuntimeException ignored) {
-                        // The loot table definition remains preserved; unresolved tag membership is reported by the tag index.
+                    } catch (RuntimeException exception) {
+                        collector.diagnostic("loot_tables", lootTableId + ": could not resolve loot item tag " + name
+                            + ": " + exception.getMessage());
                     }
                 }
             }
             for (Map.Entry<String, JsonElement> entry : object.entrySet())
-                collectLootItems(entry.getValue(), itemIds);
+                collectLootItems(entry.getValue(), itemIds, collector, lootTableId);
         } else if (element.isJsonArray()) {
-            for (JsonElement child : element.getAsJsonArray()) collectLootItems(child, itemIds);
+            for (JsonElement child : element.getAsJsonArray())
+                collectLootItems(child, itemIds, collector, lootTableId);
         }
     }
 
