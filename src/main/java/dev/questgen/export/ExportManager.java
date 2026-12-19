@@ -9,6 +9,8 @@ import java.nio.file.*;
 import java.security.*;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Stream;
 import java.util.logging.Logger;
 
@@ -23,6 +25,20 @@ public final class ExportManager {
     private ExportManager() {}
 
     public record PublishedSnapshot(String id, Path directory, JsonObject manifest) {}
+
+    /**
+     * Freeze the collector on the caller thread, then validate, serialize, hash,
+     * and publish the detached snapshot on a background worker.
+     */
+    public static CompletableFuture<PublishedSnapshot> publishAsync(Path instanceRoot,
+            QuestDataCollector collector, int retention, Map<String, String> runtime) {
+        QuestDataCollector frozen = collector.detachedCopy();
+        Map<String, String> runtimeCopy = Map.copyOf(runtime);
+        return CompletableFuture.supplyAsync(() -> {
+            try { return publish(instanceRoot, frozen, retention, runtimeCopy); }
+            catch (IOException exception) { throw new CompletionException(exception); }
+        });
+    }
 
     public static synchronized PublishedSnapshot publish(Path instanceRoot, QuestDataCollector collector)
             throws IOException {
