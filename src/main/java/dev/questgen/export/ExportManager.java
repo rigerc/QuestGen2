@@ -32,7 +32,7 @@ public final class ExportManager {
      */
     public static CompletableFuture<PublishedSnapshot> publishAsync(Path instanceRoot,
             QuestDataCollector collector, int retention, Map<String, String> runtime) {
-        QuestDataCollector frozen = collector.detachedCopy();
+        QuestDataCollector frozen = collector.freeze();
         Map<String, String> runtimeCopy = Map.copyOf(runtime);
         return CompletableFuture.supplyAsync(() -> {
             try { return publish(instanceRoot, frozen, retention, runtimeCopy); }
