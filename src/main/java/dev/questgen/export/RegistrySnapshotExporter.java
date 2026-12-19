@@ -10,6 +10,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.SharedConstants;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
@@ -42,8 +43,8 @@ public final class RegistrySnapshotExporter {
         addRegistryTags(collector, BuiltInRegistries.BLOCK, BuiltInRegistries.BLOCK::getKey, "block", "minecraft:block");
         addRegistryTags(collector, BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.ENTITY_TYPE::getKey, "entity", "minecraft:entity_type");
         addRegistryTags(collector, BuiltInRegistries.FLUID, BuiltInRegistries.FLUID::getKey, "fluid", "minecraft:fluid");
-        addRegistryTags(collector, server.registryAccess().registryOrThrow(Registries.BIOME),
-            server.registryAccess().registryOrThrow(Registries.BIOME)::getKey, "biome", "minecraft:worldgen/biome");
+        var biomeRegistry = server.registryAccess().registryOrThrow(Registries.BIOME);
+        addRegistryTags(collector, biomeRegistry, biomeRegistry::getKey, "biome", "minecraft:worldgen/biome");
         addEntities(collector, entities);
         addMods(collector);
         addRawRegistry(collector, "dimensions", "dimension", "minecraft:dimension_type", dimensions);
@@ -72,8 +73,9 @@ public final class RegistrySnapshotExporter {
         ProgressionGraphBuilder.addRecipeRelationships(collector);
 
         Map<String, String> runtime = new TreeMap<>();
-        runtime.put("minecraft_version", "1.21.1");
-        runtime.put("neoforge_version", "21.1.172");
+        runtime.put("minecraft_version", SharedConstants.getCurrentVersion().getName());
+        runtime.put("neoforge_version", ModList.get().getModContainerById("neoforge")
+            .map(container -> container.getModInfo().getVersion().toString()).orElse("unknown"));
         runtime.put("mod_count", Integer.toString(ModList.get().size()));
         runtime.put("adapter_count", Integer.toString(ADAPTERS.versions().size()));
         return ExportManager.publish(server.getServerDirectory(), collector, 3, runtime);
