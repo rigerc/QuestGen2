@@ -13,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
 import java.io.IOException;
@@ -160,6 +161,13 @@ public final class RegistrySnapshotExporter {
             record.addProperty("display_name", entry.getKey());
             record.add("properties", entry.getValue().deepCopy());
             collector.addRecord(dataset, record);
+            if ("dimensions".equals(dataset) && entry.getValue().isJsonObject()) {
+                JsonElement possible = entry.getValue().getAsJsonObject().get("biomes");
+                if (possible != null && possible.isJsonArray()) for (JsonElement biome : possible.getAsJsonArray())
+                    collector.addRelationship(biome.getAsString(), entry.getKey(), "GENERATES_IN",
+                        new DataProvenance(entry.getKey(), DataProvenance.Confidence.CONFIRMED,
+                            "Biome source possibleBiomes association"));
+            }
         }
     }
 
@@ -171,6 +179,14 @@ public final class RegistrySnapshotExporter {
             record.addProperty("display_name", block.getName().getString());
             JsonObject properties = new JsonObject();
             properties.addProperty("default_state", block.defaultBlockState().toString());
+            Item blockItem = block.asItem();
+            if (blockItem != Items.AIR) {
+                String itemId = BuiltInRegistries.ITEM.getKey(blockItem).toString();
+                properties.addProperty("item_form", itemId);
+                collector.addRelationship(id.toString(), itemId, "HAS_ITEM_FORM",
+                    new DataProvenance(id.toString(), DataProvenance.Confidence.CONFIRMED,
+                        "Block's registered item form"));
+            }
             record.add("properties", properties);
             collector.addRecord("blocks", record);
         }
