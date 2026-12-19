@@ -46,6 +46,9 @@ public final class RegistrySnapshotExporter {
         collector.diagnostic("structures", "Configured and placed structure generation associations are not implemented yet.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
         collector.diagnostic("entities", "Current generic entity source is limited to living entity default attributes; spawn and loot data are not included.");
+        collector.diagnostic("dimensions", "Dimension records describe currently loaded levels; unloaded dimension stems are not included.");
+        collector.diagnostic("biomes", "Biome registry records do not establish actual generated locations or structure placement.");
+        collector.diagnostic("questbook", "Quest export currently contains chapter and quest identity summaries, not complete task, reward, dependency, and icon structures.");
         collector.diagnostic("recipes", "Generic ingredient alternatives are expanded for display; tag predicates, serializer conditions, and machine requirements need adapter-specific extraction.");
 
         AdapterRegistry adapters = new AdapterRegistry();
@@ -68,7 +71,7 @@ public final class RegistrySnapshotExporter {
             record.addProperty("display_name", entry.getValue().getAsString());
             JsonObject properties = new JsonObject();
             var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(entry.getKey()));
-            properties.addProperty("max_stack_size", item.getDefaultMaxStackSize());
+            properties.addProperty("max_stack_size", item.getMaxStackSize());
             properties.addProperty("max_durability", item.getMaxDamage());
             record.add("properties", properties);
             collector.addRecord("items", record);
