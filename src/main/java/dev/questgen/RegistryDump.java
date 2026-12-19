@@ -85,6 +85,7 @@ public final class RegistryDump {
         if (server == null || !server.isRunning() || activeProgress != null || exportQueued
                 || "running".equals(exportState)) return false;
         exportQueued = true;
+        pendingStartupServer = null;
         exportState = "queued";
         exportMessage = "Registry export queued";
         exportStartedAt = "";
@@ -141,6 +142,12 @@ public final class RegistryDump {
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
         if (pendingStartupServer == event.getServer()) pendingStartupServer = null;
+        if (exportQueued || "queued".equals(exportState)) {
+            exportQueued = false;
+            exportState = "cancelled";
+            exportMessage = "Server stopped before queued export started";
+            exportFinishedAt = java.time.Instant.now().toString();
+        }
         if (activeProgress != null) {
             activeProgress.close();
             activeProgress = null;
