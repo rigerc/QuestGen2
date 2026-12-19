@@ -228,7 +228,15 @@ public final class RegistrySnapshotExporter {
                 properties.add("definition", definition);
                 if ("entity".equals(ownerType) || "block".equals(ownerType)) {
                     Set<String> possibleDrops = new TreeSet<>();
-                    collectLootItems(definition, possibleDrops);
+                    Set<String> nestedTables = new TreeSet<>();
+                    collectLootItems(definition, possibleDrops, nestedTables, collector, lootId);
+                    Set<String> visitedTables = new HashSet<>();
+                    visitedTables.add(lootId);
+                    for (String nestedId : nestedTables) {
+                        collector.addRelationship(lootId, nestedId, "REFERENCES_LOOT_TABLE",
+                            new DataProvenance(lootId, DataProvenance.Confidence.CONFIRMED, "Nested loot table reference"));
+                        collectNestedLootItems(server, nestedId, visitedTables, possibleDrops, collector, 1);
+                    }
                     for (String itemId : possibleDrops)
                         if (BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemId)))
                             collector.addRelationship(itemId, ownerId, "DROPPED_BY",
