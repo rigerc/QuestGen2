@@ -549,6 +549,7 @@ public final class RegistrySnapshotExporter {
         Map<String, Set<String>> biomeDimensions = new TreeMap<>();
         Map<String, Set<String>> structureBiomes = new TreeMap<>();
         Map<String, Set<String>> entityBiomes = new TreeMap<>();
+        Map<String, Set<String>> blockBiomes = new TreeMap<>();
         JsonArray edges = collector.relationships();
         for (JsonElement element : edges) {
             if (!element.isJsonObject()) continue;
@@ -566,6 +567,8 @@ public final class RegistrySnapshotExporter {
                         structureBiomes.computeIfAbsent(source, ignored -> new TreeSet<>()).add(target);
                     else if (details.startsWith("Biome source possibleBiomes"))
                         biomeDimensions.computeIfAbsent(source, ignored -> new TreeSet<>()).add(target);
+                    else if (details.startsWith("Ore target block state"))
+                        blockBiomes.computeIfAbsent(source, ignored -> new TreeSet<>()).add(target);
                 }
             } else if ("SPAWNS_IN".equals(type)) {
                 entityBiomes.computeIfAbsent(source, ignored -> new TreeSet<>()).add(target);
@@ -587,6 +590,14 @@ public final class RegistrySnapshotExporter {
                         new DataProvenance("entity/biome/dimension graph",
                             DataProvenance.Confidence.DERIVED,
                             "Biome spawn association intersected with dimension biome source"));
+            })));
+        blockBiomes.forEach((block, biomes) -> biomes.forEach(biome ->
+            biomeDimensions.getOrDefault(biome, Set.of()).forEach(dimension -> {
+                if (derived.add("block|" + block + "|" + dimension))
+                    collector.addRelationship(block, dimension, "GENERATES_IN",
+                        new DataProvenance("ore-feature/biome/dimension graph",
+                            DataProvenance.Confidence.DERIVED,
+                            "Ore configured feature target state intersected with placed-feature biome and dimension biome-source associations"));
             })));
     }
 
