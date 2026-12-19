@@ -52,7 +52,7 @@ These tools read the active server registries. Entity attributes are default/bas
 
 ## Registry snapshots and quest context
 
-The normalized exporter publishes immutable snapshots beneath `config/questgen/exports/snapshots/<snapshot-id>/`. `latest.json` points to the latest successfully published manifest. Each dataset is a JSON array with a record count, coverage status and SHA-256 checksum. Publication uses a staging directory and atomic rename; the last three successful snapshots are retained.
+The normalized exporter publishes immutable snapshots beneath `config/questgen/exports/snapshots/<snapshot-id>/`. `latest.json` points to the latest successfully published manifest. Each dataset is a JSON array with total/extracted/partial/failed/unsupported counts, coverage status, extraction timestamp, diagnostics and SHA-256 checksum. Publication uses a staging directory and atomic rename; the last three successful snapshots are retained.
 
 MCP tools:
 - `export_registry_snapshot`: queue a complete registry capture. The existing startup capture and `/questgen dump` command also publish snapshots.
@@ -65,7 +65,7 @@ Cursors are bound to a snapshot ID and dataset. The server verifies the dataset 
 
 ## Snapshot coverage
 
-The generic runtime exporter currently includes item and block identities and item forms, item/block/entity/fluid/biome tags, mod inventory, living-entity default attributes, biome spawn weights and pack sizes, structure spawn overrides, structure biome allowlists and weighted structure-set placements, configured/placed world-generation features and ore block-to-biome associations, loaded-dimension biome associations, fluid identities, default entity/block loot-table references and encoded loot-table definitions, generic recipe inputs/outputs and ingredient predicates, and complete FTB chapter/quest SNBT definitions converted to JSON. It also emits potential item-to-entity/block drop relationships, recipe relationships, quest dependencies, and derived mob/structure dimension relationships with provenance. The manifest contains validation warnings, unresolved relationship references, recipe cycle diagnostics and a sample of items without a registered recipe output.
+The generic runtime exporter currently includes item and block identities and item forms, item/block/entity/fluid/biome tags, mod inventory, living-entity default attributes, biome spawn weights and pack sizes, structure spawn overrides, structure biome allowlists and weighted structure-set placements, configured/placed world-generation features and ore block-to-biome/dimension associations, loaded-dimension biome associations, fluid identities, default entity/block loot-table references and encoded loot-table definitions, generic recipe inputs/outputs and ingredient predicates, and complete FTB chapter/quest SNBT definitions converted to JSON. It also emits potential item-to-entity/block drop relationships, recipe relationships, quest dependencies, and derived mob/structure dimension relationships with provenance. The manifest contains validation warnings, unresolved relationship references, recipe cycle diagnostics and a sample of items without a registered recipe output.
 
 Some capabilities remain explicitly partial:
 - Recipe serializer IDs and original Ingredient codec predicates are preserved. Expanded item alternatives are display aids, not a replacement for the predicate. Recipe conditions, machine requirements, processing duration, energy and secondary outputs still require serializer- or mod-specific adapters.
