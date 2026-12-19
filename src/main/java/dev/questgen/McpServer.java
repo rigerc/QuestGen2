@@ -391,8 +391,13 @@ public final class McpServer {
                     @SuppressWarnings("unchecked") java.util.Map<String,Object> quest = (java.util.Map<String,Object>) map;
                     String newId = scalar(quest.get("id"));
                     if (newId == null || newId.isBlank()) throw new McpError(-32602, "Quest compound must include id");
-                    for (Object item : quests) if (item instanceof java.util.Map<?, ?> existing && newId.equals(scalar(existing.get("id"))))
-                        throw new McpError(-32009, "Quest ID already exists in this chapter: " + newId);
+                    for (QuestRepository.ChapterSummary summary : repository.listChapters()) {
+                        QuestRepository.ChapterDocument other = repository.readChapter(summary.file());
+                        Object otherRaw = other.data().get("quests");
+                        if (otherRaw instanceof List<?> otherQuests) for (Object item : otherQuests)
+                            if (item instanceof java.util.Map<?, ?> existing && newId.equals(scalar(existing.get("id"))))
+                                throw new McpError(-32009, "Quest ID already exists: " + newId);
+                    }
                     quests.add(quest); questId = newId;
                 } else if ("questbook_update_quest".equals(name)) {
                     Object parsed = SnbtCodec.parse(args.get("quest_snbt").getAsString());
@@ -407,9 +412,15 @@ public final class McpServer {
                 } else {
                     if (questId.isBlank()) throw new McpError(-32602, "quest_id is required");
                     boolean dependedOn = false;
-                    for (Object item : quests) if (item instanceof java.util.Map<?, ?> existing && !questId.equals(scalar(existing.get("id")))
-                            && existing.get("dependencies") instanceof List<?> deps && deps.stream().anyMatch(dep -> questId.equals(scalar(dep)))) dependedOn = true;
-                    if (dependedOn) throw new McpError(-32009, "Cannot delete quest while other quests depend on it");
+                    for (QuestRepository.ChapterSummary summary : repository.listChapters()) {
+                        QuestRepository.ChapterDocument other = repository.readChapter(summary.file());
+                        Object otherRaw = other.data().get("quests");
+                        if (otherRaw instanceof List<?> otherQuests) for (Object item : otherQuests)
+                            if (item instanceof java.util.Map<?, ?> existing && !questId.equals(scalar(existing.get("id")))
+                                    && existing.get("dependencies") instanceof List<?> deps
+                                    && deps.stream().anyMatch(dep -> questId.equals(scalar(dep)))) dependedOn = true;
+                    }
+                    if (dependedOn) throw new McpError(-32009, "Cannot delete quest while another quest in any chapter depends on it");
                     boolean removed = quests.removeIf(item -> item instanceof java.util.Map<?, ?> existing && questId.equals(scalar(existing.get("id"))));
                     if (!removed) throw new McpError(-32004, "Quest not found: " + questId);
                 }
