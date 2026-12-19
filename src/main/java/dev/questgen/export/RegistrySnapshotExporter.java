@@ -128,7 +128,8 @@ public final class RegistrySnapshotExporter {
     private static void addTags(QuestDataCollector collector, JsonObject source) {
         for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
             String tagId = "tag:" + entry.getKey();
-            JsonObject record = base(tagId, "tag", "minecraft:item");
+            JsonObject record = base(tagId, "tag", "minecraft:item", namespaceOf(entry.getKey()));
+            record.addProperty("display_name", "#" + entry.getKey());
             record.add("members", entry.getValue().deepCopy());
             collector.addRecord("tags", record);
             if (entry.getValue().isJsonArray()) for (JsonElement member : entry.getValue().getAsJsonArray())
@@ -143,7 +144,8 @@ public final class RegistrySnapshotExporter {
             stream.forEach(pair -> {
                 String tag = pair.getFirst().location().toString();
                 String tagId = kind + "_tag:" + tag;
-                JsonObject record = base(tagId, "tag", registryId);
+                JsonObject record = base(tagId, "tag", registryId, namespaceOf(tag));
+                record.addProperty("display_name", "#" + tag);
                 JsonArray members = new JsonArray();
                 for (Holder<T> holder : pair.getSecond()) {
                     String member = idFunction.apply(holder.value()).toString();
@@ -163,7 +165,7 @@ public final class RegistrySnapshotExporter {
     private static void addMods(QuestDataCollector collector) {
         for (var mod : ModList.get().getMods()) {
             String id = mod.getModId();
-            JsonObject record = base(id, "mod", "neoforge:mod_list");
+            JsonObject record = base(id, "mod", "neoforge:mod_list", id);
             record.addProperty("display_name", id);
             JsonObject properties = new JsonObject();
             properties.addProperty("version", mod.getVersion().toString());
@@ -776,7 +778,7 @@ public final class RegistrySnapshotExporter {
         try {
             for (QuestRepository.ChapterSummary summary : repository.listChapters()) {
                 QuestRepository.ChapterDocument document = repository.readChapter(summary.file());
-                JsonObject record = base(summary.file(), "quest_chapter", "ftbquests:chapter_snbt");
+                JsonObject record = base(summary.file(), "quest_chapter", "ftbquests:chapter_snbt", "ftbquests");
                 record.addProperty("display_name", summary.title());
                 record.addProperty("revision", summary.revision());
                 JsonObject properties = new JsonObject();
@@ -790,7 +792,7 @@ public final class RegistrySnapshotExporter {
                     if (!(value instanceof Map<?, ?> quest) || quest.get("id") == null) continue;
                     String id = scalar(quest.get("id"));
                     if (id == null || id.isBlank()) continue;
-                    JsonObject questRecord = base(id, "quest", "ftbquests:quest");
+                    JsonObject questRecord = base(id, "quest", "ftbquests:quest", "ftbquests");
                     Object title = quest.get("title");
                     questRecord.addProperty("display_name", title == null ? id : scalar(title));
                     JsonObject questProperties = new JsonObject();
@@ -851,16 +853,26 @@ public final class RegistrySnapshotExporter {
     }
 
     private static JsonObject base(String id, String type, String registry) {
+        return base(id, type, registry, namespaceOf(id));
+    }
+
+    private static JsonObject base(String id, String type, String registry, String modId) {
         JsonObject record = new JsonObject();
         record.addProperty("id", id);
         record.addProperty("type", type);
         JsonObject source = new JsonObject();
-        String namespace = id.contains(":") ? id.substring(0, id.indexOf(':')) : "unknown";
-        source.addProperty("mod_id", namespace);
+        source.addProperty("mod_id", modId == null || modId.isBlank() ? "unknown" : modId);
         source.addProperty("registry", registry);
         record.add("source", source);
         record.addProperty("data_version", 1);
         record.addProperty("extraction_status", "complete");
         return record;
+    }
+
+    private static String namespaceOf(String id) {
+        if (id == null) return "unknown";
+        int separator = id.indexOf(':');
+        if (separator <= 0) return "unknown";
+        return id.substring(0, separator);
     }
 }
