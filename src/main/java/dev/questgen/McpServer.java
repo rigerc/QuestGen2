@@ -1,6 +1,8 @@
 package dev.questgen;
 
 import com.google.gson.*;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 import com.sun.net.httpserver.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -8,6 +10,7 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -728,29 +731,38 @@ public final class McpServer {
             if (Files.isSymbolicLink(snapshots) || !file.startsWith(directory) || Files.isSymbolicLink(directory)
                     || Files.isSymbolicLink(file) || !Files.isRegularFile(file))
                 throw new java.io.IOException("Dataset file is unavailable");
-            String raw = Files.readString(file, StandardCharsets.UTF_8);
             JsonObject datasetDetails = manifest.getAsJsonObject("datasets").getAsJsonObject(dataset);
             String expectedHash = datasetDetails.get("sha256").getAsString();
-            String actualHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(raw.getBytes(StandardCharsets.UTF_8)));
+            int expectedCount = datasetDetails.get("count").getAsInt();
+            if (offset < 0 || offset > expectedCount) throw new java.io.IOException("Cursor offset is out of range");
+            JsonArray page = new JsonArray();
+            int total = 0;
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (DigestInputStream input = new DigestInputStream(Files.newInputStream(file), digest);
+                 JsonReader reader = new JsonReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+                reader.beginArray();
+                while (reader.hasNext()) {
+                    JsonElement record = JsonParser.parseReader(reader);
+                    if (total >= offset && total < offset + pageSize) page.add(record);
+                    total++;
+                }
+                reader.endArray();
+                if (reader.peek() != JsonToken.END_DOCUMENT)
+                    throw new java.io.IOException("Trailing content after dataset array");
+            }
+            String actualHash = HexFormat.of().formatHex(digest.digest());
+            if (total != expectedCount) throw new java.io.IOException("Dataset record count mismatch");
             if (!MessageDigest.isEqual(expectedHash.getBytes(StandardCharsets.UTF_8),
                     actualHash.getBytes(StandardCharsets.UTF_8)))
                 throw new java.io.IOException("Dataset checksum mismatch");
-            JsonElement parsed = JSON.fromJson(raw, JsonElement.class);
-            if (parsed == null || !parsed.isJsonArray()) throw new java.io.IOException("Dataset is not a JSON array");
-            JsonArray records = parsed.getAsJsonArray();
-            if (offset < 0 || offset > records.size()) throw new java.io.IOException("Cursor offset is out of range");
-            int end = Math.min(records.size(), offset + pageSize);
-            JsonArray page = new JsonArray();
-            for (int i = offset; i < end; i++) page.add(records.get(i).deepCopy());
-            boolean more = end < records.size();
+            boolean more = offset + page.size() < total;
             JsonObject result = new JsonObject();
             result.addProperty("snapshot_id", id);
             result.addProperty("dataset", dataset);
             result.add("records", page);
             result.addProperty("offset", offset);
             result.addProperty("page_size", pageSize);
-            result.addProperty("total", records.size());
+            result.addProperty("total", total);
             result.addProperty("has_more", more);
             if (more) result.addProperty("next_cursor", Base64.getUrlEncoder().withoutPadding()
                 .encodeToString((id + ":" + dataset + ":" + end).getBytes(StandardCharsets.UTF_8)));
