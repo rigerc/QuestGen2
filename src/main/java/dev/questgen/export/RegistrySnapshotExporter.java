@@ -21,6 +21,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
+import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.item.Items;
@@ -64,6 +66,7 @@ public final class RegistrySnapshotExporter {
         addSpawns(collector, server, seenLootTables);
         addStructures(collector, server);
         addStructureSets(collector, server);
+        addWorldgenFeatures(collector, server);
         addDerivedWorldRelationships(collector);
         addBlocks(collector, seenLootTables, server);
         addAllLootTables(collector, server, seenLootTables);
@@ -75,10 +78,14 @@ public final class RegistrySnapshotExporter {
         collector.ensureDataset("loot_tables");
         collector.ensureDataset("structures");
         collector.ensureDataset("structure_sets");
+        collector.ensureDataset("placed_features");
+        collector.ensureDataset("configured_features");
         collector.ensureDataset("machines");
         collector.ensureDataset("spawn_entries");
         collector.diagnostic("loot_tables", "Runtime loot table definitions are preserved; global loot modifiers and context-dependent dynamic drops are not resolved into guaranteed item outcomes.");
         collector.diagnostic("structures", "Structure biome allowlists and spawn overrides are exported; dimension associations are derived and actual generated locations are not observed.");
+        collector.diagnostic("placed_features", "Placed feature registry definitions and biome associations are exported; only ore target block states are normalized as generated resources.");
+        collector.diagnostic("configured_features", "Configured feature definitions are exported; custom feature configurations may require mod-specific interpretation.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
         collector.diagnostic("entities", "Living entity default attributes and default loot-table IDs are exported; spawn placement predicates and non-biome spawn overrides are not included.");
         collector.diagnostic("blocks", "Block registry identities, item forms, default loot table IDs and default-state descriptions are exported; hardness and harvest requirements are not yet extracted.");
@@ -431,6 +438,111 @@ public final class RegistrySnapshotExporter {
                 collector.diagnostic("structure_sets", id + ": structure set extraction failed: " + exception.getMessage());
             }
         }
+    }
+
+    private static void addWorldgenFeatures(QuestDataCollector collector, MinecraftServer server) {
+        var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+        var configuredRegistry = server.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+        Map<String, Set<String>> configuredOreBlocks = new TreeMap<>();
+        for (ResourceLocation id : configuredRegistry.keySet().stream()
+                .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
+            ConfiguredFeature<?, ?> configured = configuredRegistry.get(id);
+            JsonObject record = base(id.toString(), "configured_feature", "minecraft:worldgen/configured_feature");
+            record.addProperty("display_name", id.toString());
+            JsonObject properties = new JsonObject();
+            try {
+                var encoded = ConfiguredFeature.DIRECT_CODEC.encodeStart(ops, configured);
+                if (encoded.result().isPresent()) {
+                    JsonElement definition = encoded.result().get();
+                    properties.add("definition", definition);
+                    Set<String> oreBlocks = extractOreTargetBlocks(definition);
+                    if (!oreBlocks.isEmpty()) configuredOreBlocks.put(id.toString(), oreBlocks);
+                } else {
+                    properties.add("definition", JsonNull.INSTANCE);
+                    collector.diagnostic("configured_features", id + ": configured feature codec failed: " + encoded);
+                }
+            } catch (RuntimeException exception) {
+                properties.add("definition", JsonNull.INSTANCE);
+                collector.diagnostic("configured_features", id + ": configured feature extraction failed: " + exception.getMessage());
+            }
+            record.add("properties", properties);
+            collector.addRecord("configured_features", record);
+        }
+
+        var placedRegistry = server.registryAccess().registryOrThrow(Registries.PLACED_FEATURE);
+        Map<String, String> placedToConfigured = new TreeMap<>();
+        for (ResourceLocation id : placedRegistry.keySet().stream()
+                .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
+            PlacedFeature placed = placedRegistry.get(id);
+            JsonObject record = base(id.toString(), "placed_feature", "minecraft:worldgen/placed_feature");
+            record.addProperty("display_name", id.toString());
+            JsonObject properties = new JsonObject();
+            String configuredId = placed.feature().unwrapKey()
+                .map(key -> key.location().toString()).orElse(null);
+            if (configuredId != null) {
+                properties.addProperty("configured_feature_id", configuredId);
+                placedToConfigured.put(id.toString(), configuredId);
+                collector.addRelationship(configuredId, id.toString(), "PLACED_AS",
+                    new DataProvenance(id.toString(), DataProvenance.Confidence.CONFIRMED,
+                        "Placed feature references configured feature"));
+            }
+            try {
+                var encoded = PlacedFeature.DIRECT_CODEC.encodeStart(ops, placed);
+                if (encoded.result().isPresent()) properties.add("definition", encoded.result().get());
+                else {
+                    properties.add("definition", JsonNull.INSTANCE);
+                    collector.diagnostic("placed_features", id + ": placed feature codec failed: " + encoded);
+                }
+            } catch (RuntimeException exception) {
+                properties.add("definition", JsonNull.INSTANCE);
+                collector.diagnostic("placed_features", id + ": placed feature extraction failed: " + exception.getMessage());
+            }
+            record.add("properties", properties);
+            collector.addRecord("placed_features", record);
+        }
+
+        var biomeRegistry = server.registryAccess().registryOrThrow(Registries.BIOME);
+        for (ResourceLocation biomeId : biomeRegistry.keySet()) {
+            try {
+                var settings = biomeRegistry.get(biomeId).modifiableBiomeInfo().get().generationSettings();
+                for (List<Holder<PlacedFeature>> step : settings.features()) {
+                    for (Holder<PlacedFeature> holder : step) {
+                        var key = holder.unwrapKey();
+                        if (key.isEmpty()) continue;
+                        String placedId = key.get().location().toString();
+                        collector.addRelationship(placedId, biomeId.toString(), "GENERATES_IN",
+                            new DataProvenance(biomeId.toString(), DataProvenance.Confidence.CONFIRMED,
+                                "Placed feature listed in modified biome generation settings"));
+                        String configuredId = placedToConfigured.get(placedId);
+                        if (configuredId == null) continue;
+                        for (String blockId : configuredOreBlocks.getOrDefault(configuredId, Set.of()))
+                            if (BuiltInRegistries.BLOCK.containsKey(ResourceLocation.parse(blockId)))
+                                collector.addRelationship(blockId, biomeId.toString(), "GENERATES_IN",
+                                    new DataProvenance(placedId, DataProvenance.Confidence.CONFIRMED,
+                                        "Ore target block state in configured feature placed in biome"));
+                    }
+                }
+            } catch (RuntimeException exception) {
+                collector.diagnostic("placed_features", biomeId + ": biome feature association extraction failed: " + exception.getMessage());
+            }
+        }
+    }
+
+    private static Set<String> extractOreTargetBlocks(JsonElement definition) {
+        Set<String> result = new TreeSet<>();
+        if (definition == null || !definition.isJsonObject()) return result;
+        JsonElement configElement = definition.getAsJsonObject().get("config");
+        if (configElement == null || !configElement.isJsonObject()) return result;
+        JsonElement targets = configElement.getAsJsonObject().get("targets");
+        if (targets == null || !targets.isJsonArray()) return result;
+        for (JsonElement target : targets.getAsJsonArray()) {
+            if (!target.isJsonObject()) continue;
+            JsonElement state = target.getAsJsonObject().get("state");
+            if (state == null || !state.isJsonObject()) continue;
+            JsonElement name = state.getAsJsonObject().get("Name");
+            if (name != null && name.isJsonPrimitive()) result.add(name.getAsString());
+        }
+        return result;
     }
 
     private static void addDerivedWorldRelationships(QuestDataCollector collector) {
