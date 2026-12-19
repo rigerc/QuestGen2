@@ -57,7 +57,6 @@ public final class RegistrySnapshotExporter {
         collector.diagnostic("entities", "Current generic entity source is limited to living entity default attributes; spawn and loot data are not included.");
         collector.diagnostic("dimensions", "Dimension records describe currently loaded levels; unloaded dimension stems are not included.");
         collector.diagnostic("biomes", "Biome registry records do not establish actual generated locations or structure placement.");
-        collector.diagnostic("questbook", "Quest export currently contains chapter and quest identity summaries, not complete task, reward, dependency, and icon structures.");
         collector.diagnostic("recipes", "Generic ingredient alternatives are expanded for display; tag predicates, serializer conditions, and machine requirements need adapter-specific extraction.");
 
         AdapterRegistry adapters = new AdapterRegistry();
@@ -235,25 +234,72 @@ public final class RegistrySnapshotExporter {
                 JsonObject properties = new JsonObject();
                 properties.addProperty("chapter_id", summary.id());
                 properties.addProperty("quest_count", summary.quests());
+                properties.add("definition", toJson(document.data()));
                 record.add("properties", properties);
                 collector.addRecord("questbook", record);
                 Object raw = document.data().get("quests");
                 if (raw instanceof List<?> quests) for (Object value : quests) {
                     if (!(value instanceof Map<?, ?> quest) || quest.get("id") == null) continue;
-                    String id = String.valueOf(quest.get("id"));
+                    String id = scalar(quest.get("id"));
+                    if (id == null || id.isBlank()) continue;
                     JsonObject questRecord = base(id, "quest", "ftbquests:quest");
                     Object title = quest.get("title");
-                    questRecord.addProperty("display_name", title == null ? id : String.valueOf(title));
+                    questRecord.addProperty("display_name", title == null ? id : scalar(title));
                     JsonObject questProperties = new JsonObject();
                     questProperties.addProperty("chapter_file", summary.file());
                     questProperties.addProperty("chapter_title", summary.title());
+                    questProperties.add("definition", toJson(quest));
                     questRecord.add("properties", questProperties);
                     collector.addRecord("quests", questRecord);
+                    if (quest.get("dependencies") instanceof List<?> dependencies)
+                        for (Object dependency : dependencies) {
+                            String dependencyId = scalar(dependency);
+                            if (dependencyId != null) collector.addRelationship(id, dependencyId, "DEPENDS_ON",
+                                new DataProvenance(summary.file(), DataProvenance.Confidence.CONFIRMED,
+                                    "Dependency recorded in FTB Quests chapter definition"));
+                        }
                 }
             }
         } catch (Exception exception) {
             collector.diagnostic("questbook", "Questbook extraction failed: " + exception.getMessage());
         }
+    }
+
+    private static String scalar(Object value) {
+        if (value == null) return null;
+        if (value instanceof SnbtCodec.TypedNumber number) return number.value();
+        return value.toString();
+    }
+
+    private static JsonElement toJson(Object value) {
+        if (value == null) return JsonNull.INSTANCE;
+        if (value instanceof Map<?, ?> map) {
+            JsonObject object = new JsonObject();
+            map.forEach((key, child) -> object.add(String.valueOf(key), toJson(child)));
+            return object;
+        }
+        if (value instanceof List<?> list) {
+            JsonArray array = new JsonArray();
+            list.forEach(child -> array.add(toJson(child)));
+            return array;
+        }
+        if (value instanceof SnbtCodec.TypedArray array) {
+            JsonObject typed = new JsonObject();
+            typed.addProperty("nbt_array_type", String.valueOf(array.kind()));
+            JsonArray values = new JsonArray();
+            array.values().forEach(child -> values.add(toJson(child)));
+            typed.add("values", values);
+            return typed;
+        }
+        if (value instanceof SnbtCodec.TypedNumber number) {
+            JsonObject typed = new JsonObject();
+            typed.addProperty("value", number.value());
+            typed.addProperty("suffix", String.valueOf(number.suffix()));
+            return typed;
+        }
+        if (value instanceof Boolean bool) return new JsonPrimitive(bool);
+        if (value instanceof Number number) return new JsonPrimitive(number);
+        return new JsonPrimitive(value.toString());
     }
 
     private static JsonObject base(String id, String type, String registry) {
