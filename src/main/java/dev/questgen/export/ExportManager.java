@@ -91,6 +91,7 @@ public final class ExportManager {
             quality.add("warnings", strings(validation.warnings()));
             GraphValidator.Report graphReport = GraphValidator.validate(datasets);
             quality.addProperty("recipe_cycle_count", graphReport.cycles().size());
+            quality.addProperty("graph_analysis_truncated", graphReport.analysisTruncated());
             JsonArray cycleSamples = new JsonArray();
             graphReport.cycles().stream().limit(100).forEach(cycle -> cycleSamples.add(strings(cycle)));
             quality.add("recipe_cycle_samples", cycleSamples);
