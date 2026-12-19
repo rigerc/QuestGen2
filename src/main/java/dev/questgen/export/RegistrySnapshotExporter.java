@@ -293,8 +293,10 @@ public final class RegistrySnapshotExporter {
                 else if ("minecraft:tag".equals(type)) {
                     try {
                         TagKey<net.minecraft.world.item.Item> tag = TagKey.create(Registries.ITEM, ResourceLocation.parse(name));
-                        BuiltInRegistries.ITEM.getTag(tag).ifPresent(holders ->
-                            holders.forEach(holder -> itemIds.add(BuiltInRegistries.ITEM.getKey(holder.value()).toString())));
+                        var members = BuiltInRegistries.ITEM.getTag(tag);
+                        if (members.isPresent())
+                            members.get().forEach(holder -> itemIds.add(BuiltInRegistries.ITEM.getKey(holder.value()).toString()));
+                        else collector.diagnostic("loot_tables", lootTableId + ": unresolved item tag in loot table: " + name);
                     } catch (RuntimeException exception) {
                         collector.diagnostic("loot_tables", lootTableId + ": could not resolve loot item tag " + name
                             + ": " + exception.getMessage());
