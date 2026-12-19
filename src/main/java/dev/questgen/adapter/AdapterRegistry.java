@@ -12,7 +12,7 @@ public final class AdapterRegistry {
         Objects.requireNonNull(adapter);
         String modId = Objects.requireNonNull(adapter.getModId(), "Adapter mod ID");
         if (modId.isBlank()) throw new IllegalArgumentException("Adapter mod ID cannot be blank");
-        if (adapters.stream().anyMatch(a -> a.getModId().equals(modId)))
+        if (adapters.stream().anyMatch(a -> safeModId(a).equals(modId)))
             throw new IllegalArgumentException("Duplicate QuestGen adapter for " + adapter.getModId());
         adapters.add(adapter);
     }
