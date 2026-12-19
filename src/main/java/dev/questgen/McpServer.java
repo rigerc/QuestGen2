@@ -679,11 +679,21 @@ public final class McpServer {
         result.addProperty("isError", false); return result;
     }
 
+    private static void verifyNoSymlinkAncestors(Path path) throws IOException {
+        Path current = path.getRoot();
+        for (Path part : path) {
+            current = current.resolve(part);
+            if (Files.isSymbolicLink(current))
+                throw new IOException("Snapshot path contains a symbolic link");
+        }
+    }
+
     private static JsonObject readLatestManifest() throws McpError {
         MinecraftServer current = server;
         if (current == null) throw new McpError(-32000, "Minecraft server is not running");
         try {
             Path root = current.getServerDirectory().resolve("config/questgen/exports").toAbsolutePath().normalize();
+            verifyNoSymlinkAncestors(root);
             Path latest = root.resolve("latest.json").normalize();
             if (!latest.startsWith(root) || Files.isSymbolicLink(latest) || !Files.isRegularFile(latest))
                 throw new java.io.IOException("No published registry snapshot is available");
