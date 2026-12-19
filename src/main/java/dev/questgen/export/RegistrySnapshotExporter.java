@@ -98,6 +98,7 @@ public final class RegistrySnapshotExporter {
             .map(container -> container.getModInfo().getVersion().toString()).orElse("unknown"));
         runtime.put("mod_count", Integer.toString(ModList.get().size()));
         runtime.put("adapter_count", Integer.toString(ADAPTERS.versions().size()));
+        runtime.put("adapter_versions", String.join(",", ADAPTERS.versions()));
         return ExportManager.publish(server.getServerDirectory(), collector, 3, runtime);
     }
 
