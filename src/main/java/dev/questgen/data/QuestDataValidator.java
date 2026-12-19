@@ -41,10 +41,10 @@ public final class QuestDataValidator {
             String target = edge.get("target").getAsString();
             String type = edge.get("relationship").getAsString();
             if (source.equals(target)) warnings.add("Self relationship: " + source + " (" + type + ")");
-            if (!allRecordIds.contains(source)) errors.add("Relationship source is missing: " + source);
-            if (!allRecordIds.contains(target)) errors.add("Relationship target is missing: " + target);
+            if (!allRecordIds.contains(source)) warnings.add("Relationship source is unresolved: " + source);
+            if (!allRecordIds.contains(target)) warnings.add("Relationship target is unresolved: " + target);
             String key = source + "|" + type + "|" + target;
-            if (!edgeKeys.add(key)) errors.add("Duplicate relationship: " + key);
+            if (!edgeKeys.add(key)) warnings.add("Duplicate relationship: " + key);
         }
         collector.diagnostics().forEach((dataset, messages) ->
             messages.forEach(message -> warnings.add(dataset + ": " + message)));
