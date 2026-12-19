@@ -207,6 +207,25 @@ public final class McpServer {
         tools.add(tool("world_list_biomes", "List biome registry entries with temperature, precipitation, and tags.", biomeSchema));
         tools.add(tool("world_list_dimensions", "List loaded server dimensions with dimension properties and possible biomes.", schema(false)));
 
+        JsonObject createQuestSchema = schema(false), createQuestProps = new JsonObject();
+        JsonObject chapterFileArg = new JsonObject(); chapterFileArg.addProperty("type", "string");
+        JsonObject questSnbtArg = new JsonObject(); questSnbtArg.addProperty("type", "string");
+        JsonObject revisionArg = new JsonObject(); revisionArg.addProperty("type", "string");
+        createQuestProps.add("file", chapterFileArg); createQuestProps.add("quest_snbt", questSnbtArg); createQuestProps.add("expected_revision", revisionArg);
+        createQuestSchema.add("properties", createQuestProps); JsonArray createRequired = new JsonArray();
+        createRequired.add("file"); createRequired.add("quest_snbt"); createRequired.add("expected_revision"); createQuestSchema.add("required", createRequired);
+        tools.add(tool("questbook_create_quest", "Append a complete quest SNBT compound to a chapter using revision-checked backup persistence.", createQuestSchema));
+        JsonObject updateQuestSchema = schema(false), updateQuestProps = new JsonObject();
+        updateQuestProps.add("file", chapterFileArg); updateQuestProps.add("quest_id", new JsonPrimitive(""));
+        JsonObject updateSnbtArg = new JsonObject(); updateSnbtArg.addProperty("type", "string");
+        updateQuestProps.add("quest_snbt", updateSnbtArg); updateQuestProps.add("expected_revision", revisionArg); updateQuestSchema.add("properties", updateQuestProps);
+        JsonArray updateRequired = new JsonArray(); updateRequired.add("file"); updateRequired.add("quest_id"); updateRequired.add("quest_snbt"); updateRequired.add("expected_revision"); updateQuestSchema.add("required", updateRequired);
+        tools.add(tool("questbook_update_quest", "Replace a quest definition while preserving its ID and all other chapter content.", updateQuestSchema));
+        JsonObject deleteQuestSchema = schema(false), deleteQuestProps = new JsonObject();
+        deleteQuestProps.add("file", chapterFileArg); JsonObject deleteIdArg = new JsonObject(); deleteIdArg.addProperty("type", "string");
+        deleteQuestProps.add("quest_id", deleteIdArg); deleteQuestProps.add("expected_revision", revisionArg); deleteQuestSchema.add("properties", deleteQuestProps);
+        JsonArray deleteRequired = new JsonArray(); deleteRequired.add("file"); deleteRequired.add("quest_id"); deleteRequired.add("expected_revision"); deleteQuestSchema.add("required", deleteRequired);
+        tools.add(tool("questbook_delete_quest", "Delete a quest by ID after revision checking; refuses deletion while other quests depend on it.", deleteQuestSchema));
         JsonObject result = new JsonObject(); result.add("tools", tools); return result;
     }
 
@@ -353,6 +372,52 @@ public final class McpServer {
                 throw new McpError(-32010, "Could not query quest definitions: " + e.getMessage());
             }
 
+        } else if ("questbook_create_quest".equals(name) || "questbook_update_quest".equals(name)
+                || "questbook_delete_quest".equals(name)) {
+            String file = args.has("file") ? args.get("file").getAsString() : "";
+            String expected = args.has("expected_revision") ? args.get("expected_revision").getAsString() : "";
+            if (file.isBlank() || expected.isBlank()) throw new McpError(-32602, "file and expected_revision are required");
+            try {
+                QuestRepository repository = new QuestRepository(server.getServerDirectory());
+                QuestRepository.ChapterDocument chapter = repository.readChapter(file);
+                if (!expected.equals(chapter.revision())) throw new McpError(-32009, "Chapter revision mismatch; reload before writing");
+                Object raw = chapter.data().get("quests");
+                List<Object> quests = raw instanceof List<?> list ? new java.util.ArrayList<>(list) : new java.util.ArrayList<>();
+                String questId = args.has("quest_id") ? args.get("quest_id").getAsString() : "";
+                if ("questbook_create_quest".equals(name)) {
+                    Object parsed = SnbtCodec.parse(args.get("quest_snbt").getAsString());
+                    if (!(parsed instanceof java.util.Map<?, ?> map)) throw new McpError(-32602, "quest_snbt must be one SNBT compound");
+                    @SuppressWarnings("unchecked") java.util.Map<String,Object> quest = (java.util.Map<String,Object>) map;
+                    String newId = scalar(quest.get("id"));
+                    if (newId == null || newId.isBlank()) throw new McpError(-32602, "Quest compound must include id");
+                    for (Object item : quests) if (item instanceof java.util.Map<?, ?> existing && newId.equals(scalar(existing.get("id"))))
+                        throw new McpError(-32009, "Quest ID already exists in this chapter: " + newId);
+                    quests.add(quest); questId = newId;
+                } else if ("questbook_update_quest".equals(name)) {
+                    Object parsed = SnbtCodec.parse(args.get("quest_snbt").getAsString());
+                    if (!(parsed instanceof java.util.Map<?, ?> map)) throw new McpError(-32602, "quest_snbt must be one SNBT compound");
+                    if (questId.isBlank() || !questId.equals(scalar(map.get("id")))) throw new McpError(-32602, "Replacement quest must preserve quest_id");
+                    boolean replaced = false;
+                    for (int i=0;i<quests.size();i++) if (quests.get(i) instanceof java.util.Map<?, ?> existing && questId.equals(scalar(existing.get("id")))) {
+                        @SuppressWarnings("unchecked") java.util.Map<String,Object> replacement = (java.util.Map<String,Object>) map;
+                        quests.set(i, replacement); replaced = true; break;
+                    }
+                    if (!replaced) throw new McpError(-32004, "Quest not found: " + questId);
+                } else {
+                    if (questId.isBlank()) throw new McpError(-32602, "quest_id is required");
+                    boolean dependedOn = false;
+                    for (Object item : quests) if (item instanceof java.util.Map<?, ?> existing && !questId.equals(scalar(existing.get("id")))
+                            && existing.get("dependencies") instanceof List<?> deps && deps.stream().anyMatch(dep -> questId.equals(scalar(dep)))) dependedOn = true;
+                    if (dependedOn) throw new McpError(-32009, "Cannot delete quest while other quests depend on it");
+                    boolean removed = quests.removeIf(item -> item instanceof java.util.Map<?, ?> existing && questId.equals(scalar(existing.get("id"))));
+                    if (!removed) throw new McpError(-32004, "Quest not found: " + questId);
+                }
+                chapter.data().put("quests", quests);
+                String revision = repository.writeChapter(file, chapter.data(), expected);
+                data = new JsonObject(); data.addProperty("file", file); data.addProperty("quest_id", questId);
+                data.addProperty("revision", revision); data.addProperty("operation", name); data.addProperty("backup_created", true);
+            } catch (McpError e) { throw e; }
+            catch (java.io.IOException | IllegalArgumentException e) { throw new McpError(-32010, "Quest mutation failed: " + e.getMessage()); }
         } else if ("registry_get_item".equals(name)) {
             String id = args.has("item_id") ? args.get("item_id").getAsString() : "";
             if (id.isBlank()) throw new McpError(-32602, "Missing item_id argument");
