@@ -254,7 +254,7 @@ public final class RegistrySnapshotExporter {
     }
 
     private static void collectLootItems(JsonElement element, Set<String> itemIds,
-            QuestDataCollector collector, String lootTableId) {
+            Set<String> nestedTables, QuestDataCollector collector, String lootTableId) {
         if (element == null || element.isJsonNull()) return;
         if (element.isJsonObject()) {
             JsonObject object = element.getAsJsonObject();
@@ -262,6 +262,7 @@ public final class RegistrySnapshotExporter {
                 String type = object.get("type").getAsString();
                 String name = object.get("name").getAsString();
                 if ("minecraft:item".equals(type)) itemIds.add(name);
+                else if ("minecraft:loot_table".equals(type)) nestedTables.add(name);
                 else if ("minecraft:tag".equals(type)) {
                     try {
                         TagKey<net.minecraft.world.item.Item> tag = TagKey.create(Registries.ITEM, ResourceLocation.parse(name));
@@ -274,10 +275,38 @@ public final class RegistrySnapshotExporter {
                 }
             }
             for (Map.Entry<String, JsonElement> entry : object.entrySet())
-                collectLootItems(entry.getValue(), itemIds, collector, lootTableId);
+                collectLootItems(entry.getValue(), itemIds, nestedTables, collector, lootTableId);
         } else if (element.isJsonArray()) {
             for (JsonElement child : element.getAsJsonArray())
-                collectLootItems(child, itemIds, collector, lootTableId);
+                collectLootItems(child, itemIds, nestedTables, collector, lootTableId);
+        }
+    }
+
+    private static void collectNestedLootItems(MinecraftServer server, String lootId, Set<String> visited,
+            Set<String> itemIds, QuestDataCollector collector, int depth) {
+        if (depth > 64) {
+            collector.diagnostic("loot_tables", lootId + ": nested loot table traversal exceeded depth limit");
+            return;
+        }
+        if (!visited.add(lootId)) return;
+        try {
+            ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(lootId));
+            LootTable table = server.reloadableRegistries().getLootTable(key);
+            var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+            var encoded = LootTable.DIRECT_CODEC.encodeStart(ops, table);
+            if (encoded.result().isEmpty()) {
+                collector.diagnostic("loot_tables", lootId + ": nested loot table codec serialization failed: " + encoded);
+                return;
+            }
+            Set<String> nested = new TreeSet<>();
+            collectLootItems(encoded.result().get(), itemIds, nested, collector, lootId);
+            for (String nestedId : nested) {
+                collector.addRelationship(lootId, nestedId, "REFERENCES_LOOT_TABLE",
+                    new DataProvenance(lootId, DataProvenance.Confidence.CONFIRMED, "Nested loot table reference"));
+                collectNestedLootItems(server, nestedId, visited, itemIds, collector, depth + 1);
+            }
+        } catch (RuntimeException exception) {
+            collector.diagnostic("loot_tables", lootId + ": nested loot table extraction failed: " + exception.getMessage());
         }
     }
 
