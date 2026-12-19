@@ -26,7 +26,9 @@ import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.BucketItem;
 import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.fluids.FluidType;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -670,14 +672,34 @@ public final class RegistrySnapshotExporter {
     }
 
     private static void addFluids(QuestDataCollector collector) {
+        Map<String, JsonArray> bucketItems = new TreeMap<>();
+        for (ResourceLocation itemId : BuiltInRegistries.ITEM.keySet()) {
+            var item = BuiltInRegistries.ITEM.get(itemId);
+            if (item instanceof BucketItem bucket) {
+                String fluidId = BuiltInRegistries.FLUID.getKey(bucket.content).toString();
+                bucketItems.computeIfAbsent(fluidId, ignored -> new JsonArray()).add(itemId.toString());
+                collector.addRelationship(itemId.toString(), fluidId, "CONTAINS_FLUID",
+                    new DataProvenance(itemId.toString(), DataProvenance.Confidence.CONFIRMED,
+                        "Registered bucket item fluid content"));
+            }
+        }
         for (ResourceLocation id : BuiltInRegistries.FLUID.keySet().stream()
                 .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
+            var fluid = BuiltInRegistries.FLUID.get(id);
+            FluidType type = fluid.getFluidType();
             JsonObject record = base(id.toString(), "fluid", "minecraft:fluid");
             record.addProperty("display_name", id.toString());
-            record.add("properties", new JsonObject());
+            JsonObject properties = new JsonObject();
+            properties.addProperty("density", type.getDensity());
+            properties.addProperty("temperature", type.getTemperature());
+            properties.addProperty("viscosity", type.getViscosity());
+            properties.addProperty("light_level", type.getLightLevel());
+            properties.addProperty("rarity", type.getRarity().name().toLowerCase(Locale.ROOT));
+            properties.add("bucket_items", bucketItems.getOrDefault(id.toString(), new JsonArray()));
+            record.add("properties", properties);
             collector.addRecord("fluids", record);
         }
-        collector.diagnostic("fluids", "Fluid registry identities and tags are exported; physical properties, containers, and conversions are not yet extracted.");
+        collector.diagnostic("fluids", "Fluid registry identities, tags, exposed FluidType physical properties and bucket associations are exported; non-bucket containers and processing conversions require adapters.");
     }
 
     private static void addRecipes(QuestDataCollector collector, MinecraftServer server) {
