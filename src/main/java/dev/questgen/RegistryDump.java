@@ -179,6 +179,7 @@ public final class RegistryDump {
         Path output = server.getServerDirectory().resolve("config").resolve("questgen").resolve("registry-export");
         boolean captureMode = Boolean.getBoolean("questgen.capture.exit");
         boolean succeeded = false;
+        boolean asyncPending = false;
         String summary = "";
         try {
             Files.createDirectories(output);
@@ -201,26 +202,60 @@ public final class RegistryDump {
             progress.stage("Exporting biome registry and tags", 0.84f);
             write(output, "biomes.json", worldData.biomes());
 
-            progress.stage("Publishing normalized quest intelligence snapshot", 0.94f);
-            ExportManager.PublishedSnapshot snapshot = RegistrySnapshotExporter.export(server,
+            progress.stage("Serializing and publishing normalized quest intelligence snapshot", 0.94f);
+            var snapshotFuture = RegistrySnapshotExporter.exportAsync(server,
                 items, itemTags, entities, worldData.dimensions(), worldData.biomes());
-            exportSnapshotId = snapshot.id();
-            LOGGER.info("QuestGen normalized snapshot published: {}", snapshot.id());
-
-            long seconds = (System.nanoTime() - started) / 1_000_000_000L;
-            summary = "QuestGen dump complete: " + items.size() + " items, "
-                + itemTags.size() + " item tags, " + entities.size() + " mobs, "
-                + worldData.biomes().size() + " biomes, " + worldData.dimensions().size()
-                + " dimensions. Files: " + output + " (" + seconds + "s)";
-            LOGGER.info(summary);
-            if (commandFeedback != null) commandFeedback.accept(Component.literal(summary));
-            progress.complete("QuestGen registry dump complete");
-            succeeded = true;
-            exportState = "complete";
-            exportProgress = 1.0f;
-            exportMessage = summary;
-            exportFinishedAt = java.time.Instant.now().toString();
-            writeCaptureMarker(output, true, summary);
+            asyncPending = true;
+            snapshotFuture.whenComplete((snapshot, failure) -> {
+                try {
+                    server.execute(() -> {
+                        if (failure != null) {
+                            Throwable cause = failure instanceof java.util.concurrent.CompletionException
+                                && failure.getCause() != null ? failure.getCause() : failure;
+                            String failedSummary = "QuestGen registry snapshot failed: " + cause.getMessage();
+                            LOGGER.error("QuestGen registry snapshot publication failed", cause);
+                            exportState = "failed";
+                            exportProgress = 0.0f;
+                            exportMessage = failedSummary;
+                            exportFinishedAt = java.time.Instant.now().toString();
+                            if (commandFailure != null) commandFailure.accept(Component.literal(failedSummary));
+                            progress.fail("QuestGen registry dump failed");
+                            try { writeCaptureMarker(output, false, failedSummary); }
+                            catch (IOException markerException) {
+                                LOGGER.error("Could not write QuestGen capture failure marker", markerException);
+                            }
+                        } else {
+                            exportSnapshotId = snapshot.id();
+                            long seconds = (System.nanoTime() - started) / 1_000_000_000L;
+                            String completedSummary = "QuestGen dump complete: " + items.size() + " items, "
+                                + itemTags.size() + " item tags, " + entities.size() + " mobs, "
+                                + worldData.biomes().size() + " biomes, " + worldData.dimensions().size()
+                                + " dimensions. Snapshot: " + snapshot.id() + ". Files: " + output
+                                + " (" + seconds + "s)";
+                            LOGGER.info(completedSummary);
+                            if (commandFeedback != null) commandFeedback.accept(Component.literal(completedSummary));
+                            progress.complete("QuestGen registry dump complete");
+                            exportState = "complete";
+                            exportProgress = 1.0f;
+                            exportMessage = completedSummary;
+                            exportFinishedAt = java.time.Instant.now().toString();
+                            try { writeCaptureMarker(output, true, completedSummary); }
+                            catch (IOException markerException) {
+                                LOGGER.error("Could not write QuestGen capture success marker", markerException);
+                            }
+                        }
+                        progress.close();
+                        activeProgress = null;
+                        if (captureMode) {
+                            LOGGER.info("QuestGen headless capture finished (state={}); stopping dedicated server.", exportState);
+                            server.halt(false);
+                        }
+                    });
+                } catch (RuntimeException schedulingFailure) {
+                    LOGGER.error("Could not schedule QuestGen export completion on the server thread", schedulingFailure);
+                }
+            });
+            return;
         } catch (Exception exception) {
             LOGGER.error("QuestGen registry dump failed", exception);
             summary = "QuestGen registry dump failed: " + exception.getMessage();
@@ -236,8 +271,10 @@ public final class RegistryDump {
                 LOGGER.error("Could not write QuestGen capture failure marker", markerException);
             }
         } finally {
-            progress.close();
-            activeProgress = null;
+            if (!asyncPending) {
+                progress.close();
+                activeProgress = null;
+            }
         }
         // Capture mode is opt-in and intended for an externally supervised
         // dedicated server. Normal integrated and dedicated servers keep running.
