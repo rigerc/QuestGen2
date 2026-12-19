@@ -12,10 +12,13 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
@@ -50,11 +53,11 @@ public final class RegistrySnapshotExporter {
         var biomeRegistry = server.registryAccess().registryOrThrow(Registries.BIOME);
         addRegistryTags(collector, biomeRegistry, biomeRegistry::getKey, "biome", "minecraft:worldgen/biome");
         Set<String> seenLootTables = new HashSet<>();
-        addEntities(collector, entities, seenLootTables);
+        addEntities(collector, entities, seenLootTables, server);
         addMods(collector);
         addRawRegistry(collector, "dimensions", "dimension", "minecraft:dimension_type", dimensions);
         addRawRegistry(collector, "biomes", "biome", "minecraft:worldgen/biome", biomes);
-        addBlocks(collector, seenLootTables);
+        addBlocks(collector, seenLootTables, server);
         addFluids(collector);
         addRecipes(collector, server);
         addQuestbook(collector, server);
@@ -63,7 +66,7 @@ public final class RegistrySnapshotExporter {
         collector.ensureDataset("loot_tables");
         collector.ensureDataset("structures");
         collector.ensureDataset("machines");
-        collector.diagnostic("loot_tables", "Loot table IDs and block/entity references are exported; pool entries, conditions, random quantities, and full table definitions are not yet extracted.");
+        collector.diagnostic("loot_tables", "Runtime loot table definitions are preserved; global loot modifiers and context-dependent dynamic drops are not resolved into guaranteed item outcomes.");
         collector.diagnostic("structures", "Configured and placed structure generation associations are not implemented yet.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
         collector.diagnostic("entities", "Current generic entity source is limited to living entity default attributes and default loot-table IDs; spawn placement and loot-table contents are not included.");
@@ -147,7 +150,8 @@ public final class RegistrySnapshotExporter {
         }
     }
 
-    private static void addEntities(QuestDataCollector collector, JsonObject source, Set<String> seenLootTables) {
+    private static void addEntities(QuestDataCollector collector, JsonObject source, Set<String> seenLootTables,
+            MinecraftServer server) {
         for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
             JsonObject record = base(entry.getKey(), "entity", "minecraft:entity_type");
             JsonObject properties = entry.getValue().isJsonObject()
@@ -159,7 +163,7 @@ public final class RegistrySnapshotExporter {
                 if (lootKey != null) {
                     String lootId = lootKey.location().toString();
                     properties.addProperty("loot_table_id", lootId);
-                    addLootTableReference(collector, lootId, entry.getKey(), "entity", seenLootTables);
+                    addLootTableReference(collector, server, lootId, entry.getKey(), "entity", seenLootTables);
                 }
             } catch (RuntimeException exception) {
                 collector.diagnostic("loot_tables", entry.getKey() + ": entity loot table reference unavailable: " + exception.getMessage());
@@ -169,13 +173,30 @@ public final class RegistrySnapshotExporter {
         }
     }
 
-    private static void addLootTableReference(QuestDataCollector collector, String lootId,
-            String ownerId, String ownerType, Set<String> seenLootTables) {
+    private static void addLootTableReference(QuestDataCollector collector, MinecraftServer server,
+            String lootId, String ownerId, String ownerType, Set<String> seenLootTables) {
         if (seenLootTables.add(lootId)) {
             JsonObject loot = base(lootId, "loot_table", "minecraft:loot_table");
             loot.addProperty("display_name", lootId);
             JsonObject properties = new JsonObject();
-            properties.addProperty("definition_status", "identifier_only");
+            try {
+                ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(lootId));
+                LootTable table = server.reloadableRegistries().getLootTable(key);
+                var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+                var encoded = LootTable.DIRECT_CODEC.encodeStart(ops, table);
+                if (encoded.result().isPresent()) {
+                    properties.addProperty("definition_status", table == LootTable.EMPTY ? "empty_or_missing" : "complete");
+                    properties.add("definition", encoded.result().get());
+                } else {
+                    properties.addProperty("definition_status", "partial");
+                    properties.add("definition", JsonNull.INSTANCE);
+                    collector.diagnostic("loot_tables", lootId + ": loot table codec serialization failed: " + encoded);
+                }
+            } catch (RuntimeException exception) {
+                properties.addProperty("definition_status", "partial");
+                properties.add("definition", JsonNull.INSTANCE);
+                collector.diagnostic("loot_tables", lootId + ": loot table extraction failed: " + exception.getMessage());
+            }
             loot.add("properties", properties);
             collector.addRecord("loot_tables", loot);
         }
@@ -201,7 +222,7 @@ public final class RegistrySnapshotExporter {
         }
     }
 
-    private static void addBlocks(QuestDataCollector collector, Set<String> seenLootTables) {
+    private static void addBlocks(QuestDataCollector collector, Set<String> seenLootTables, MinecraftServer server) {
         for (ResourceLocation id : BuiltInRegistries.BLOCK.keySet().stream()
                 .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
             var block = BuiltInRegistries.BLOCK.get(id);
@@ -222,7 +243,7 @@ public final class RegistrySnapshotExporter {
                 if (lootKey != null) {
                     String lootId = lootKey.location().toString();
                     properties.addProperty("loot_table_id", lootId);
-                    addLootTableReference(collector, lootId, id.toString(), "block", seenLootTables);
+                    addLootTableReference(collector, server, lootId, id.toString(), "block", seenLootTables);
                 }
             } catch (RuntimeException exception) {
                 collector.diagnostic("loot_tables", id + ": block loot table reference unavailable: " + exception.getMessage());
