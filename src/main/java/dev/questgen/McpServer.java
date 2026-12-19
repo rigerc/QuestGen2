@@ -723,6 +723,7 @@ public final class McpServer {
             if (!id.matches("[0-9]+-[a-f0-9]{8}")) throw new java.io.IOException("Invalid snapshot identifier");
             if (manifest == null) {
                 Path root = current.getServerDirectory().resolve("config/questgen/exports").toAbsolutePath().normalize();
+                verifyNoSymlinkAncestors(root);
                 Path snapshots = root.resolve("snapshots").normalize();
                 Path directory = snapshots.resolve(id).normalize();
                 Path manifestPath = directory.resolve("manifest.json").normalize();
@@ -735,6 +736,7 @@ public final class McpServer {
             JsonObject datasets = manifest.getAsJsonObject("datasets");
             if (datasets == null || !datasets.has(dataset)) throw new java.io.IOException("Dataset not present in snapshot: " + dataset);
             Path root = current.getServerDirectory().resolve("config/questgen/exports").toAbsolutePath().normalize();
+            verifyNoSymlinkAncestors(root);
             Path snapshots = root.resolve("snapshots").normalize();
             Path directory = snapshots.resolve(id).normalize();
             Path file = directory.resolve(dataset + ".json").normalize();
