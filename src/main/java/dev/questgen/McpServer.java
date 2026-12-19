@@ -765,7 +765,7 @@ public final class McpServer {
             result.addProperty("total", total);
             result.addProperty("has_more", more);
             if (more) result.addProperty("next_cursor", Base64.getUrlEncoder().withoutPadding()
-                .encodeToString((id + ":" + dataset + ":" + end).getBytes(StandardCharsets.UTF_8)));
+                .encodeToString((id + ":" + dataset + ":" + (offset + page.size())).getBytes(StandardCharsets.UTF_8)));
             else result.add("next_cursor", JsonNull.INSTANCE);
             return result;
         } catch (McpError e) { throw e; }
