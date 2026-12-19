@@ -1,0 +1,221 @@
+package dev.questgen.export;
+
+import com.google.gson.*;
+import dev.questgen.adapter.AdapterRegistry;
+import dev.questgen.data.*;
+import dev.questgen.graph.ProgressionGraphBuilder;
+import dev.questgen.QuestRepository;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.ModList;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.*;
+
+/**
+ * Converts runtime registry data into detached, normalized records and publishes
+ * a snapshot. Extraction runs on the server thread; ExportManager only receives
+ * immutable JSON copies and never retains live game objects.
+ */
+public final class RegistrySnapshotExporter {
+    private RegistrySnapshotExporter() {}
+
+    public static ExportManager.PublishedSnapshot export(MinecraftServer server,
+            JsonObject items, JsonObject itemTags, JsonObject entities,
+            JsonObject dimensions, JsonObject biomes) throws IOException {
+        QuestDataCollector collector = new QuestDataCollector();
+        addItems(collector, items);
+        addTags(collector, itemTags);
+        addEntities(collector, entities);
+        addRawRegistry(collector, "dimensions", "dimension", "minecraft:dimension_type", dimensions);
+        addRawRegistry(collector, "biomes", "biome", "minecraft:worldgen/biome", biomes);
+        addBlocks(collector);
+        addFluids(collector);
+        addRecipes(collector, server);
+        addQuestbook(collector, server);
+        // These capabilities need dedicated runtime APIs. Empty is not interpreted
+        // as proof that the pack has no such content.
+        collector.diagnostic("loot_tables", "Loot table registry and conditional pool extraction are not implemented yet.");
+        collector.diagnostic("structures", "Configured and placed structure generation associations are not implemented yet.");
+        collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
+        collector.diagnostic("entities", "Current generic entity source is limited to living entity default attributes; spawn and loot data are not included.");
+        collector.diagnostic("recipes", "Generic ingredient alternatives are expanded for display; tag predicates, serializer conditions, and machine requirements need adapter-specific extraction.");
+
+        AdapterRegistry adapters = new AdapterRegistry();
+        // Adapters are intentionally optional. Register integrations here as they
+        // are added; absence never makes a generic registry export fail.
+        adapters.extractAvailable(server.registryAccess(), collector);
+        ProgressionGraphBuilder.addRecipeRelationships(collector);
+
+        Map<String, String> runtime = new TreeMap<>();
+        runtime.put("minecraft_version", "1.21.1");
+        runtime.put("neoforge_version", "21.1.172");
+        runtime.put("mod_count", Integer.toString(ModList.get().size()));
+        runtime.put("adapter_count", Integer.toString(adapters.versions().size()));
+        return ExportManager.publish(server.getServerDirectory(), collector, 3, runtime);
+    }
+
+    private static void addItems(QuestDataCollector collector, JsonObject source) {
+        for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
+            JsonObject record = base(entry.getKey(), "item", "minecraft:item");
+            record.addProperty("display_name", entry.getValue().getAsString());
+            JsonObject properties = new JsonObject();
+            var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(entry.getKey()));
+            properties.addProperty("max_stack_size", item.getDefaultMaxStackSize());
+            properties.addProperty("max_durability", item.getMaxDamage());
+            record.add("properties", properties);
+            collector.addRecord("items", record);
+        }
+    }
+
+    private static void addTags(QuestDataCollector collector, JsonObject source) {
+        for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
+            JsonObject record = base(entry.getKey(), "tag", "minecraft:item");
+            record.add("members", entry.getValue().deepCopy());
+            collector.addRecord("tags", record);
+            if (entry.getValue().isJsonArray()) for (JsonElement member : entry.getValue().getAsJsonArray())
+                collector.addRelationship(member.getAsString(), "tag:" + entry.getKey(), "MEMBER_OF",
+                    new DataProvenance(entry.getKey(), DataProvenance.Confidence.CONFIRMED, "Runtime item tag membership"));
+        }
+    }
+
+    private static void addEntities(QuestDataCollector collector, JsonObject source) {
+        for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
+            JsonObject record = base(entry.getKey(), "entity", "minecraft:entity_type");
+            JsonObject properties = entry.getValue().isJsonObject()
+                ? entry.getValue().getAsJsonObject().deepCopy() : new JsonObject();
+            record.addProperty("display_name", properties.has("name") ? properties.get("name").getAsString() : entry.getKey());
+            record.add("properties", properties);
+            collector.addRecord("entities", record);
+        }
+    }
+
+    private static void addRawRegistry(QuestDataCollector collector, String dataset, String type,
+            String registry, JsonObject source) {
+        for (Map.Entry<String, JsonElement> entry : source.entrySet()) {
+            JsonObject record = base(entry.getKey(), type, registry);
+            record.addProperty("display_name", entry.getKey());
+            record.add("properties", entry.getValue().deepCopy());
+            collector.addRecord(dataset, record);
+        }
+    }
+
+    private static void addBlocks(QuestDataCollector collector) {
+        for (ResourceLocation id : BuiltInRegistries.BLOCK.keySet().stream()
+                .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
+            var block = BuiltInRegistries.BLOCK.get(id);
+            JsonObject record = base(id.toString(), "block", "minecraft:block");
+            record.addProperty("display_name", block.getName().getString());
+            JsonObject properties = new JsonObject();
+            properties.addProperty("default_state", block.defaultBlockState().toString());
+            record.add("properties", properties);
+            collector.addRecord("blocks", record);
+        }
+    }
+
+    private static void addFluids(QuestDataCollector collector) {
+        for (ResourceLocation id : BuiltInRegistries.FLUID.keySet().stream()
+                .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
+            JsonObject record = base(id.toString(), "fluid", "minecraft:fluid");
+            record.addProperty("display_name", id.toString());
+            record.add("properties", new JsonObject());
+            collector.addRecord("fluids", record);
+        }
+        collector.diagnostic("fluids", "Fluid registry identities are exported; physical properties, tags, containers, and conversions are not yet extracted.");
+    }
+
+    private static void addRecipes(QuestDataCollector collector, MinecraftServer server) {
+        for (var holder : server.getRecipeManager().getRecipes()) {
+            var recipe = holder.value();
+            ItemStack result = recipe.getResultItem(server.registryAccess());
+            if (result.isEmpty()) {
+                collector.diagnostic("recipes", holder.id() + ": recipe returned an empty result stack.");
+                continue;
+            }
+            JsonObject record = base(holder.id().toString(), "recipe", "minecraft:recipe");
+            record.addProperty("display_name", holder.id().toString());
+            record.addProperty("serializer_class", recipe.getClass().getName());
+            record.addProperty("extraction_status", "partial");
+            JsonArray outputs = new JsonArray();
+            JsonObject output = new JsonObject();
+            output.addProperty("id", BuiltInRegistries.ITEM.getKey(result.getItem()).toString());
+            output.addProperty("count", result.getCount());
+            outputs.add(output);
+            record.add("outputs", outputs);
+
+            JsonArray inputs = new JsonArray();
+            for (var ingredient : recipe.getIngredients()) {
+                JsonObject input = new JsonObject();
+                input.addProperty("representation", "expanded_item_alternatives");
+                JsonArray alternatives = new JsonArray();
+                for (ItemStack stack : ingredient.getItems()) {
+                    if (!stack.isEmpty()) {
+                        JsonObject alternative = new JsonObject();
+                        alternative.addProperty("id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                        alternatives.add(alternative);
+                    }
+                }
+                input.add("alternatives", alternatives);
+                inputs.add(input);
+            }
+            record.add("inputs", inputs);
+            JsonObject properties = new JsonObject();
+            properties.addProperty("serializer_class", recipe.getClass().getName());
+            properties.addProperty("serializer_id", "unresolved");
+            properties.addProperty("conditions_status", "not_exposed_by_generic_recipe_api");
+            properties.addProperty("machine_requirements_status", "adapter_required");
+            record.add("properties", properties);
+            collector.addRecord("recipes", record);
+        }
+    }
+
+    private static void addQuestbook(QuestDataCollector collector, MinecraftServer server) {
+        QuestRepository repository = new QuestRepository(server.getServerDirectory());
+        try {
+            for (QuestRepository.ChapterSummary summary : repository.listChapters()) {
+                QuestRepository.ChapterDocument document = repository.readChapter(summary.file());
+                JsonObject record = base(summary.file(), "quest_chapter", "ftbquests:chapter_snbt");
+                record.addProperty("display_name", summary.title());
+                record.addProperty("revision", summary.revision());
+                JsonObject properties = new JsonObject();
+                properties.addProperty("chapter_id", summary.id());
+                properties.addProperty("quest_count", summary.quests());
+                record.add("properties", properties);
+                collector.addRecord("questbook", record);
+                Object raw = document.data().get("quests");
+                if (raw instanceof List<?> quests) for (Object value : quests) {
+                    if (!(value instanceof Map<?, ?> quest) || quest.get("id") == null) continue;
+                    String id = String.valueOf(quest.get("id"));
+                    JsonObject questRecord = base(id, "quest", "ftbquests:quest");
+                    Object title = quest.get("title");
+                    questRecord.addProperty("display_name", title == null ? id : String.valueOf(title));
+                    JsonObject questProperties = new JsonObject();
+                    questProperties.addProperty("chapter_file", summary.file());
+                    questProperties.addProperty("chapter_title", summary.title());
+                    questRecord.add("properties", questProperties);
+                    collector.addRecord("quests", questRecord);
+                }
+            }
+        } catch (Exception exception) {
+            collector.diagnostic("questbook", "Questbook extraction failed: " + exception.getMessage());
+        }
+    }
+
+    private static JsonObject base(String id, String type, String registry) {
+        JsonObject record = new JsonObject();
+        record.addProperty("id", id);
+        record.addProperty("type", type);
+        JsonObject source = new JsonObject();
+        String namespace = id.contains(":") ? id.substring(0, id.indexOf(':')) : "unknown";
+        source.addProperty("mod_id", namespace);
+        source.addProperty("registry", registry);
+        record.add("source", source);
+        record.addProperty("data_version", 1);
+        record.addProperty("extraction_status", "complete");
+        return record;
+    }
+}
