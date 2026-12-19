@@ -227,6 +227,30 @@ public final class McpServer {
         deleteQuestProps.add("quest_id", deleteIdArg); deleteQuestProps.add("expected_revision", revisionArg); deleteQuestSchema.add("properties", deleteQuestProps);
         JsonArray deleteRequired = new JsonArray(); deleteRequired.add("file"); deleteRequired.add("quest_id"); deleteRequired.add("expected_revision"); deleteQuestSchema.add("required", deleteRequired);
         tools.add(tool("questbook_delete_quest", "Delete a quest by ID after revision checking; refuses deletion while other quests depend on it.", deleteQuestSchema));
+
+        tools.add(tool("get_export_manifest", "Get the latest immutable registry snapshot manifest and dataset coverage.", schema(false)));
+        tools.add(tool("get_export_status", "Get the latest registry snapshot identifier, completeness and validation status.", schema(false)));
+        JsonObject pageSchema = schema(false), pageProps = new JsonObject();
+        JsonObject datasetArg = new JsonObject(); datasetArg.addProperty("type", "string");
+        pageProps.add("dataset", datasetArg);
+        JsonObject snapshotArg = new JsonObject(); snapshotArg.addProperty("type", "string");
+        pageProps.add("snapshot_id", snapshotArg);
+        JsonObject cursorArg = new JsonObject(); cursorArg.addProperty("type", "string");
+        pageProps.add("cursor", cursorArg);
+        JsonObject pageSizeArg = new JsonObject(); pageSizeArg.addProperty("type", "integer");
+        pageSizeArg.addProperty("minimum", 1); pageSizeArg.addProperty("maximum", 200);
+        pageProps.add("page_size", pageSizeArg); pageSchema.add("properties", pageProps);
+        JsonArray pageRequired = new JsonArray(); pageRequired.add("dataset"); pageSchema.add("required", pageRequired);
+        tools.add(tool("get_export_page", "Read a dataset page from one immutable snapshot using a snapshot-bound cursor.", pageSchema));
+
+        JsonObject contextSchema = schema(false), contextProps = new JsonObject();
+        JsonObject profileArg = new JsonObject(); profileArg.addProperty("type", "string");
+        JsonArray profiles = new JsonArray();
+        for (String profile : List.of("exploration", "combat", "technology", "resource_gathering", "magic", "automation", "complete"))
+            profiles.add(profile);
+        profileArg.add("enum", profiles); contextProps.add("profile", profileArg);
+        contextProps.add("page_size", pageSizeArg); contextSchema.add("properties", contextProps);
+        tools.add(tool("export_quest_context", "Assemble a focused, coverage-aware quest-design context from the latest snapshot.", contextSchema));
         JsonObject result = new JsonObject(); result.add("tools", tools); return result;
     }
 
@@ -430,6 +454,71 @@ public final class McpServer {
                 data.addProperty("revision", revision); data.addProperty("operation", name); data.addProperty("backup_created", true);
             } catch (McpError e) { throw e; }
             catch (java.io.IOException | IllegalArgumentException e) { throw new McpError(-32010, "Quest mutation failed: " + e.getMessage()); }
+        } else if ("get_export_manifest".equals(name) || "get_export_status".equals(name)) {
+            JsonObject manifest = readLatestManifest();
+            data = new JsonObject();
+            data.addProperty("snapshot_id", manifest.get("export_id").getAsString());
+            data.add("manifest", manifest);
+            if ("get_export_status".equals(name)) {
+                JsonObject status = new JsonObject();
+                status.add("quality", manifest.has("quality") ? manifest.get("quality").deepCopy() : new JsonObject());
+                status.add("datasets", manifest.has("datasets") ? manifest.get("datasets").deepCopy() : new JsonObject());
+                data.add("status", status);
+            }
+        } else if ("get_export_page".equals(name)) {
+            String dataset = args.has("dataset") ? args.get("dataset").getAsString() : "";
+            int pageSize = args.has("page_size") ? args.get("page_size").getAsInt() : 100;
+            if (dataset.isBlank() || !dataset.matches("[a-z][a-z0-9_]{0,63}"))
+                throw new McpError(-32602, "dataset must be a valid dataset identifier");
+            if (pageSize < 1 || pageSize > 200) throw new McpError(-32602, "page_size must be between 1 and 200");
+            String snapshotId = args.has("snapshot_id") ? args.get("snapshot_id").getAsString() : null;
+            int offset = 0;
+            if (args.has("cursor") && !args.get("cursor").isJsonNull()
+                    && !args.get("cursor").getAsString().isBlank()) {
+                try {
+                    String[] cursor = new String(Base64.getUrlDecoder().decode(args.get("cursor").getAsString()),
+                        StandardCharsets.UTF_8).split(":", 3);
+                    if (cursor.length != 3 || !cursor[1].equals(dataset))
+                        throw new IllegalArgumentException("Cursor dataset mismatch");
+                    if (snapshotId != null && !snapshotId.equals(cursor[0]))
+                        throw new IllegalArgumentException("Cursor snapshot mismatch");
+                    snapshotId = cursor[0]; offset = Integer.parseInt(cursor[2]);
+                } catch (RuntimeException e) { throw new McpError(-32602, "Invalid export cursor"); }
+            }
+            data = readExportPage(dataset, snapshotId, offset, pageSize);
+        } else if ("export_quest_context".equals(name)) {
+            String profile = args.has("profile") ? args.get("profile").getAsString() : "complete";
+            int pageSize = args.has("page_size") ? args.get("page_size").getAsInt() : 50;
+            if (pageSize < 1 || pageSize > 100) throw new McpError(-32602, "page_size must be between 1 and 100");
+            Map<String, List<String>> profiles = Map.of(
+                "exploration", List.of("entities", "biomes", "dimensions", "structures", "loot_tables", "quests"),
+                "combat", List.of("entities", "loot_tables", "items", "quests"),
+                "technology", List.of("items", "blocks", "recipes", "fluids", "machines", "quests", "progression_graph"),
+                "resource_gathering", List.of("items", "blocks", "entities", "biomes", "dimensions", "recipes", "loot_tables"),
+                "magic", List.of("items", "blocks", "recipes", "machines", "fluids", "quests"),
+                "automation", List.of("items", "blocks", "recipes", "machines", "fluids"),
+                "complete", List.of("items", "blocks", "tags", "recipes", "entities", "loot_tables", "biomes", "dimensions",
+                    "structures", "fluids", "machines", "questbook", "quests", "progression_graph"));
+            if (!profiles.containsKey(profile)) throw new McpError(-32602, "Unknown quest context profile");
+            JsonObject manifest = readLatestManifest();
+            String snapshotId = manifest.get("export_id").getAsString();
+            JsonObject datasets = new JsonObject();
+            JsonObject coverage = manifest.has("datasets") ? manifest.getAsJsonObject("datasets") : new JsonObject();
+            for (String dataset : profiles.get(profile)) {
+                if (!coverage.has(dataset)) continue;
+                JsonObject page = readExportPage(dataset, snapshotId, 0, pageSize);
+                JsonObject entry = new JsonObject();
+                entry.add("records", page.get("records"));
+                entry.addProperty("total", page.get("total").getAsInt());
+                entry.addProperty("truncated", page.get("has_more").getAsBoolean());
+                entry.add("coverage", coverage.get(dataset).deepCopy());
+                datasets.add(dataset, entry);
+            }
+            data = new JsonObject();
+            data.addProperty("snapshot_id", snapshotId);
+            data.addProperty("profile", profile);
+            data.add("datasets", datasets);
+            data.add("quality", manifest.has("quality") ? manifest.get("quality").deepCopy() : new JsonObject());
         } else if ("registry_get_item".equals(name)) {
             String id = args.has("item_id") ? args.get("item_id").getAsString() : "";
             if (id.isBlank()) throw new McpError(-32602, "Missing item_id argument");
@@ -561,6 +650,76 @@ public final class McpServer {
         text.addProperty("text", JSON.toJson(data)); content.add(text);
         result.add("content", content); result.add("structuredContent", data);
         result.addProperty("isError", false); return result;
+    }
+
+    private static JsonObject readLatestManifest() throws McpError {
+        MinecraftServer current = server;
+        if (current == null) throw new McpError(-32000, "Minecraft server is not running");
+        try {
+            Path root = current.getServerDirectory().resolve("config/questgen/exports").toAbsolutePath().normalize();
+            Path latest = root.resolve("latest.json").normalize();
+            if (!latest.startsWith(root) || Files.isSymbolicLink(latest) || !Files.isRegularFile(latest))
+                throw new java.io.IOException("No published registry snapshot is available");
+            JsonObject pointer = JSON.fromJson(Files.readString(latest, StandardCharsets.UTF_8), JsonObject.class);
+            String id = pointer.get("export_id").getAsString();
+            if (!id.matches("[0-9]+-[a-f0-9]{8}")) throw new java.io.IOException("Invalid snapshot pointer");
+            Path directory = root.resolve("snapshots").resolve(id).normalize();
+            Path manifestPath = directory.resolve("manifest.json").normalize();
+            if (!manifestPath.startsWith(directory) || Files.isSymbolicLink(directory)
+                    || Files.isSymbolicLink(manifestPath) || !Files.isRegularFile(manifestPath))
+                throw new java.io.IOException("Snapshot manifest is unavailable");
+            JsonObject manifest = JSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
+            if (manifest == null || !id.equals(manifest.get("export_id").getAsString()))
+                throw new java.io.IOException("Snapshot manifest identity mismatch");
+            return manifest;
+        } catch (Exception e) { throw new McpError(-32011, "Could not read registry snapshot: " + e.getMessage()); }
+    }
+
+    private static JsonObject readExportPage(String dataset, String snapshotId, int offset, int pageSize)
+            throws McpError {
+        MinecraftServer current = server;
+        if (current == null) throw new McpError(-32000, "Minecraft server is not running");
+        try {
+            JsonObject manifest = snapshotId == null ? readLatestManifest() : null;
+            String id = snapshotId == null ? manifest.get("export_id").getAsString() : snapshotId;
+            if (!id.matches("[0-9]+-[a-f0-9]{8}")) throw new java.io.IOException("Invalid snapshot identifier");
+            if (manifest == null) {
+                Path root = current.getServerDirectory().resolve("config/questgen/exports").toAbsolutePath().normalize();
+                Path manifestPath = root.resolve("snapshots").resolve(id).resolve("manifest.json").normalize();
+                if (Files.isSymbolicLink(manifestPath) || !Files.isRegularFile(manifestPath))
+                    throw new java.io.IOException("Snapshot not found");
+                manifest = JSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), JsonObject.class);
+                if (!id.equals(manifest.get("export_id").getAsString())) throw new java.io.IOException("Snapshot identity mismatch");
+            }
+            JsonObject datasets = manifest.getAsJsonObject("datasets");
+            if (datasets == null || !datasets.has(dataset)) throw new java.io.IOException("Dataset not present in snapshot: " + dataset);
+            Path root = current.getServerDirectory().resolve("config/questgen/exports").toAbsolutePath().normalize();
+            Path directory = root.resolve("snapshots").resolve(id).normalize();
+            Path file = directory.resolve(dataset + ".json").normalize();
+            if (!file.startsWith(directory) || Files.isSymbolicLink(directory) || Files.isSymbolicLink(file)
+                    || !Files.isRegularFile(file)) throw new java.io.IOException("Dataset file is unavailable");
+            JsonElement parsed = JSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonElement.class);
+            if (parsed == null || !parsed.isJsonArray()) throw new java.io.IOException("Dataset is not a JSON array");
+            JsonArray records = parsed.getAsJsonArray();
+            if (offset < 0 || offset > records.size()) throw new java.io.IOException("Cursor offset is out of range");
+            int end = Math.min(records.size(), offset + pageSize);
+            JsonArray page = new JsonArray();
+            for (int i = offset; i < end; i++) page.add(records.get(i).deepCopy());
+            boolean more = end < records.size();
+            JsonObject result = new JsonObject();
+            result.addProperty("snapshot_id", id);
+            result.addProperty("dataset", dataset);
+            result.add("records", page);
+            result.addProperty("offset", offset);
+            result.addProperty("page_size", pageSize);
+            result.addProperty("total", records.size());
+            result.addProperty("has_more", more);
+            if (more) result.addProperty("next_cursor", Base64.getUrlEncoder().withoutPadding()
+                .encodeToString((id + ":" + dataset + ":" + end).getBytes(StandardCharsets.UTF_8)));
+            else result.add("next_cursor", JsonNull.INSTANCE);
+            return result;
+        } catch (McpError e) { throw e; }
+        catch (Exception e) { throw new McpError(-32011, "Could not read registry dataset page: " + e.getMessage()); }
     }
 
     private static String scalar(Object value) {
