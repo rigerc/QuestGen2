@@ -1,0 +1,68 @@
+# QuestGen2 normalized registry snapshots
+
+## Runtime contract
+
+QuestGen2 captures runtime data from the active NeoForge 1.21.1 / Minecraft 1.21.1 server. The existing five-file compatibility dump remains in `config/questgen/registry-export/`; normalized snapshots are published separately in `config/questgen/exports/`.
+
+```text
+config/questgen/exports/
+  latest.json
+  snapshots/
+    <timestamp>-<random>/
+      manifest.json
+      items.json
+      blocks.json
+      tags.json
+      recipes.json
+      entities.json
+      biomes.json
+      dimensions.json
+      fluids.json
+      questbook.json
+      quests.json
+      loot_tables.json
+      structures.json
+      machines.json
+      progression_graph.json
+```
+
+The snapshot directory is immutable after publication. Each dataset entry in the manifest includes a status, record count and SHA-256 checksum. Publication writes to a staging directory and renames it into the snapshots directory; only after that succeeds is the latest pointer replaced. The last three snapshots are retained.
+
+## Normalized records
+
+Each record contains `id`, `type`, `source.mod_id`, `source.registry`, `data_version`, `extraction_status` and type-specific properties. Display names are descriptive and must not be used as registry identity.
+
+Relationships contain `source`, `target`, `relationship` and provenance with a confidence value. Recipe relationships are emitted as confirmed only when they reflect a recipe's exposed inputs or output. A flattened ingredient alternatives list is not a substitute for the original ingredient predicate.
+
+## MCP snapshot tools
+
+- `get_export_manifest`: retrieve the latest manifest and coverage.
+- `get_export_status`: retrieve validation and dataset status.
+- `get_export_page`: read a dataset using a snapshot-bound opaque cursor.
+- `export_quest_context`: assemble a first-page, profile-focused view of the latest snapshot.
+
+Page size is limited to 200 records (100 for context profiles). A cursor encodes the immutable snapshot ID, dataset and next offset. The server verifies the dataset checksum before returning a page. A cursor cannot be reused with a different dataset or snapshot.
+
+## Current coverage and limitations
+
+The normalized exporter currently includes item identities and basic stack/durability metadata, block identities, item tags, living entity default attributes, biome and loaded-dimension records, fluid identities, generic recipe inputs/outputs, and quest/chapter identity summaries. Recipe alternatives are expanded from the runtime Ingredient API; serializer IDs, custom predicates, datapack conditions, machine requirements, processing time and energy are not yet available through this generic path.
+
+The following datasets are present but explicitly partial/empty until their extractors or adapters are implemented:
+
+- Loot tables, including conditional pools and random quantity distributions.
+- Structure and placed/configured world-generation associations.
+- Machine capabilities and processing systems.
+- Spawn placement, biome spawn weights and entity loot relationships.
+- Fluid physical properties, tags, containers and conversions.
+- Full FTB Quests tasks, rewards, dependencies, icons and chapter metadata.
+- Complete block/fluid/entity tag indexes and world-generation placement evidence.
+
+A partial dataset is not evidence that the modpack contains no such content. The manifest's status and warnings are authoritative coverage indicators. The existing live MCP registry and quest-authoring tools remain separate; this exporter does not read or write player progress.
+
+## Adapter contract
+
+Optional adapters implement `QuestDataAdapter`, report their mod ID and adapter version, check availability against runtime registry access, and submit detached normalized records to `QuestDataCollector`. They must not write JSON, communicate with MCP, retain live game objects, or make optional mod dependencies mandatory. Adapter exceptions are recorded as diagnostics rather than aborting generic extraction.
+
+## Operational notes
+
+The current registry capture is invoked by the existing startup dump and `/questgen dump` command. Runtime extraction is performed while the server is handling that dump; normalization and JSON snapshot publication are not yet a cancellable background export job. Large-modpack tick impact must be profiled before claiming asynchronous/non-blocking export behavior.
