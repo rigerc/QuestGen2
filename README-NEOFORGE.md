@@ -122,3 +122,15 @@ The embedded MCP endpoint now also exposes:
 - `questbook_search`: case-insensitive search across quest IDs, titles, descriptions, tasks, rewards, and serialized definition content.
 
 These tools only read chapter SNBT. They do not modify quest files or player progress. The chapter filename and quest ID are returned with results so clients can resolve context. SNBT typed numeric values and typed arrays are represented explicitly in the structured JSON response.
+
+
+### Read-only registry and world inspection
+
+The MCP endpoint also exposes live server registry queries:
+- `registry_get_item`: item display name, description key, stack limit, durability, rarity, and item tags.
+- `registry_list_entities`: filter living entity types by registry ID or display name; returns base health, attack damage, armor, dimensions, summonability, fire immunity, and tags.
+- `registry_get_entity`: retrieve the same metadata for one entity ID.
+- `world_list_biomes`: list biome IDs, base temperature, precipitation, and tags, optionally filtered by ID.
+- `world_list_dimensions`: list loaded dimensions, dimension-type properties, and biome-source possibilities.
+
+These queries execute on the Minecraft server thread and read the active registries. Entity attributes are default/base attributes, not runtime attributes of spawned entities. Biome lists describe the active biome registry; dimension biome lists describe the loaded dimension generators.
