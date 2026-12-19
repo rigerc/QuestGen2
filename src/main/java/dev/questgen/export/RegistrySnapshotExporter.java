@@ -270,7 +270,10 @@ public final class RegistrySnapshotExporter {
         if (element.isJsonObject()) {
             JsonObject object = element.getAsJsonObject();
             JsonElement tag = object.get("tag");
-            if (tag != null && tag.isJsonPrimitive()) tags.add(tag.getAsString());
+            if (tag != null && tag.isJsonPrimitive()) {
+                String tagId = tag.getAsString();
+                tags.add(tagId.startsWith("#") ? tagId.substring(1) : tagId);
+            }
             object.entrySet().forEach(entry -> collectIngredientTags(entry.getValue(), tags));
         } else if (element.isJsonArray()) {
             for (JsonElement child : element.getAsJsonArray()) collectIngredientTags(child, tags);
