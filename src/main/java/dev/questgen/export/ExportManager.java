@@ -2,6 +2,7 @@ package dev.questgen.export;
 
 import com.google.gson.*;
 import dev.questgen.data.*;
+import dev.questgen.graph.GraphValidator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -88,6 +89,17 @@ public final class ExportManager {
             quality.addProperty("warning_count", validation.warnings().size());
             quality.add("errors", strings(validation.errors()));
             quality.add("warnings", strings(validation.warnings()));
+            GraphValidator.Report graphReport = GraphValidator.validate(datasets);
+            quality.addProperty("recipe_cycle_count", graphReport.cycles().size());
+            JsonArray cycleSamples = new JsonArray();
+            graphReport.cycles().stream().limit(100).forEach(cycle -> cycleSamples.add(strings(cycle)));
+            quality.add("recipe_cycle_samples", cycleSamples);
+            quality.addProperty("items_without_recipe_output_count", graphReport.itemsWithoutRecipeOutput().size());
+            JsonArray unproducedSamples = new JsonArray();
+            graphReport.itemsWithoutRecipeOutput().stream().limit(100).forEach(unproducedSamples::add);
+            quality.add("items_without_recipe_output_sample", unproducedSamples);
+            quality.addProperty("unproduced_interpretation",
+                "No registered recipe output was found; this does not imply the item is unobtainable.");
             manifest.add("quality", quality);
 
             String manifestText = JSON.toJson(manifest) + System.lineSeparator();
