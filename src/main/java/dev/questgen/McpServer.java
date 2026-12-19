@@ -145,6 +145,14 @@ public final class McpServer {
         l.addProperty("minimum", 1); l.addProperty("maximum", 200); props.add("limit", l);
         input.add("properties", props);
         tools.add(tool("registry_search_items", "Search registered items by id or display name.", input));
+        tools.add(tool("questbook_list_chapters", "List active FTB Quests chapter definitions.", schema(false)));
+        JsonObject getSchema = schema(false);
+        JsonObject getProperties = new JsonObject();
+        JsonObject fileName = new JsonObject(); fileName.addProperty("type", "string");
+        fileName.addProperty("description", "Chapter filename, ending in .snbt.");
+        getProperties.add("file", fileName); getSchema.add("properties", getProperties);
+        JsonArray required = new JsonArray(); required.add("file"); getSchema.add("required", required);
+        tools.add(tool("questbook_get_chapter", "Read one chapter definition as lossless SNBT.", getSchema));
         JsonObject result = new JsonObject(); result.add("tools", tools); return result;
     }
 
@@ -190,6 +198,37 @@ public final class McpServer {
                 JsonObject d = new JsonObject(); d.add("items", items);
                 d.addProperty("returned", items.size()); return d;
             });
+        } else if ("questbook_list_chapters".equals(name)) {
+            try {
+                QuestRepository repository = new QuestRepository(server.getServerDirectory());
+                data = new JsonObject();
+                JsonArray chapters = new JsonArray();
+                for (QuestRepository.ChapterSummary chapter : repository.listChapters()) {
+                    JsonObject entry = new JsonObject();
+                    entry.addProperty("file", chapter.file());
+                    entry.addProperty("title", chapter.title());
+                    if (chapter.id() != null) entry.addProperty("id", chapter.id());
+                    entry.addProperty("quest_count", chapter.quests());
+                    entry.addProperty("revision", chapter.revision());
+                    chapters.add(entry);
+                }
+                data.add("chapters", chapters);
+                data.addProperty("count", chapters.size());
+            } catch (java.io.IOException e) {
+                throw new McpError(-32010, "Could not read quest definitions: " + e.getMessage());
+            }
+        } else if ("questbook_get_chapter".equals(name)) {
+            if (!args.has("file")) throw new McpError(-32602, "Missing file argument");
+            try {
+                QuestRepository repository = new QuestRepository(server.getServerDirectory());
+                QuestRepository.ChapterDocument chapter = repository.readChapter(args.get("file").getAsString());
+                data = new JsonObject();
+                data.addProperty("file", chapter.file());
+                data.addProperty("revision", chapter.revision());
+                data.addProperty("snbt", SnbtCodec.write(chapter.data()));
+            } catch (java.io.IOException | IllegalArgumentException e) {
+                throw new McpError(-32010, "Could not read chapter: " + e.getMessage());
+            }
         } else throw new McpError(-32602, "Unknown tool: " + name);
         JsonObject result = new JsonObject(), text = new JsonObject();
         JsonArray content = new JsonArray(); text.addProperty("type", "text");

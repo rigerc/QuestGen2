@@ -99,3 +99,16 @@ The first MCP increment exposes:
 - `registry_search_items`: search registered items by ID or display name (maximum 200 results).
 
 This is the MCP transport and registry foundation, not the complete planned QuestGen2 toolset. Quest editing, generation, validation, progression, export, and transactional backups remain subsequent implementation work. The endpoint currently uses stateless JSON responses for Streamable HTTP and does not implement server-sent event streaming or resumable sessions.
+
+
+### Quest-definition repository
+
+The MCP implementation includes an SNBT codec and a definition-only repository for
+`config/ftbquests/quests/chapters/*.snbt`. The read-only tools
+`questbook_list_chapters` and `questbook_get_chapter` expose chapter metadata and
+lossless SNBT text. Writes are not yet exposed as MCP tools.
+
+The repository uses SHA-256 revisions for optimistic concurrency, validates chapter
+structure and unique quest IDs, rejects path traversal and symlink chapter files,
+limits chapter files to 8 MiB, and creates a timestamped backup before replacing
+an existing chapter. Player-progress files are not accessed.
