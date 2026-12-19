@@ -21,6 +21,7 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
@@ -64,6 +65,7 @@ public final class RegistrySnapshotExporter {
         addStructureSets(collector, server);
         addDerivedWorldRelationships(collector);
         addBlocks(collector, seenLootTables, server);
+        addAllLootTables(collector, server, seenLootTables);
         addFluids(collector);
         addRecipes(collector, server);
         addQuestbook(collector, server);
@@ -184,44 +186,62 @@ public final class RegistrySnapshotExporter {
 
     private static void addLootTableReference(QuestDataCollector collector, MinecraftServer server,
             String lootId, String ownerId, String ownerType, Set<String> seenLootTables) {
-        if (seenLootTables.add(lootId)) {
-            JsonObject loot = base(lootId, "loot_table", "minecraft:loot_table");
-            loot.addProperty("display_name", lootId);
-            JsonObject properties = new JsonObject();
-            try {
-                ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(lootId));
-                LootTable table = server.reloadableRegistries().getLootTable(key);
-                var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
-                var encoded = LootTable.DIRECT_CODEC.encodeStart(ops, table);
-                if (encoded.result().isPresent()) {
-                    properties.addProperty("definition_status", table == LootTable.EMPTY ? "empty_or_missing" : "complete");
-                    JsonElement definition = encoded.result().get();
-                    properties.add("definition", definition);
-                    if ("entity".equals(ownerType) || "block".equals(ownerType)) {
-                        Set<String> possibleDrops = new TreeSet<>();
-                        collectLootItems(definition, possibleDrops);
-                        for (String itemId : possibleDrops)
-                            if (BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemId)))
-                                collector.addRelationship(itemId, ownerId, "DROPPED_BY",
-                                    new DataProvenance(lootId, DataProvenance.Confidence.CONFIRMED,
-                                        "Item entry in " + ownerType + " loot table; conditions and weights determine actual drop chance"));
-                    }
-                } else {
-                    properties.addProperty("definition_status", "partial");
-                    properties.add("definition", JsonNull.INSTANCE);
-                    collector.diagnostic("loot_tables", lootId + ": loot table codec serialization failed: " + encoded);
-                }
-            } catch (RuntimeException exception) {
-                properties.addProperty("definition_status", "partial");
-                properties.add("definition", JsonNull.INSTANCE);
-                collector.diagnostic("loot_tables", lootId + ": loot table extraction failed: " + exception.getMessage());
-            }
-            loot.add("properties", properties);
-            collector.addRecord("loot_tables", loot);
-        }
+        addLootTableDefinition(collector, server, lootId, ownerId, ownerType, seenLootTables);
         collector.addRelationship(ownerId, lootId, "HAS_LOOT_TABLE",
             new DataProvenance(ownerId, DataProvenance.Confidence.CONFIRMED,
                 ownerType + " default loot table reference"));
+    }
+
+    private static void addAllLootTables(QuestDataCollector collector, MinecraftServer server,
+            Set<String> seenLootTables) {
+        try {
+            for (ResourceLocation id : server.getLootData().getKeys(LootDataType.TABLE))
+                addLootTableDefinition(collector, server, id.toString(), null, null, seenLootTables);
+        } catch (RuntimeException exception) {
+            collector.diagnostic("loot_tables", "Could not enumerate all runtime loot tables: " + exception.getMessage());
+        }
+    }
+
+    private static void addLootTableDefinition(QuestDataCollector collector, MinecraftServer server,
+            String lootId, String ownerId, String ownerType, Set<String> seenLootTables) {
+        boolean firstReference = seenLootTables.add(lootId);
+        if (!firstReference && ownerId == null) return;
+        JsonObject loot = null;
+        JsonObject properties = new JsonObject();
+        try {
+            ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(lootId));
+            LootTable table = server.reloadableRegistries().getLootTable(key);
+            var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+            var encoded = LootTable.DIRECT_CODEC.encodeStart(ops, table);
+            if (encoded.result().isPresent()) {
+                properties.addProperty("definition_status", table == LootTable.EMPTY ? "empty_or_missing" : "complete");
+                JsonElement definition = encoded.result().get();
+                properties.add("definition", definition);
+                if ("entity".equals(ownerType) || "block".equals(ownerType)) {
+                    Set<String> possibleDrops = new TreeSet<>();
+                    collectLootItems(definition, possibleDrops);
+                    for (String itemId : possibleDrops)
+                        if (BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemId)))
+                            collector.addRelationship(itemId, ownerId, "DROPPED_BY",
+                                new DataProvenance(lootId, DataProvenance.Confidence.CONFIRMED,
+                                    "Item entry in " + ownerType + " loot table; conditions and weights determine actual drop chance"));
+                }
+            } else {
+                properties.addProperty("definition_status", "partial");
+                properties.add("definition", JsonNull.INSTANCE);
+                collector.diagnostic("loot_tables", lootId + ": loot table codec serialization failed: " + encoded);
+            }
+        } catch (RuntimeException exception) {
+            properties.addProperty("definition_status", "partial");
+            properties.add("definition", JsonNull.INSTANCE);
+            collector.diagnostic("loot_tables", lootId + ": loot table extraction failed: " + exception.getMessage());
+        }
+        if (firstReference) {
+            loot = base(lootId, "loot_table", "minecraft:loot_table");
+            loot.addProperty("display_name", lootId);
+            loot.add("properties", properties);
+            collector.addRecord("loot_tables", loot);
+        }
     }
 
     private static void collectLootItems(JsonElement element, Set<String> itemIds) {
