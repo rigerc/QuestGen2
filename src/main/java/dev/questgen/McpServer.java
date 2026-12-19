@@ -230,6 +230,7 @@ public final class McpServer {
         JsonArray deleteRequired = new JsonArray(); deleteRequired.add("file"); deleteRequired.add("quest_id"); deleteRequired.add("expected_revision"); deleteQuestSchema.add("required", deleteRequired);
         tools.add(tool("questbook_delete_quest", "Delete a quest by ID after revision checking; refuses deletion while other quests depend on it.", deleteQuestSchema));
 
+        tools.add(tool("export_registry_snapshot", "Queue a complete live registry export and normalized snapshot publication.", schema(false)));
         tools.add(tool("get_export_manifest", "Get the latest immutable registry snapshot manifest and dataset coverage.", schema(false)));
         tools.add(tool("get_export_status", "Get the latest registry snapshot identifier, completeness and validation status.", schema(false)));
         JsonObject pageSchema = schema(false), pageProps = new JsonObject();
@@ -456,16 +457,33 @@ public final class McpServer {
                 data.addProperty("revision", revision); data.addProperty("operation", name); data.addProperty("backup_created", true);
             } catch (McpError e) { throw e; }
             catch (java.io.IOException | IllegalArgumentException e) { throw new McpError(-32010, "Quest mutation failed: " + e.getMessage()); }
-        } else if ("get_export_manifest".equals(name) || "get_export_status".equals(name)) {
-            JsonObject manifest = readLatestManifest();
+        } else if ("export_registry_snapshot".equals(name)) {
+            MinecraftServer current = server;
+            if (current == null || !current.isRunning()) throw new McpError(-32000, "Minecraft server is not running");
+            boolean accepted = RegistryDump.requestDump(current);
             data = new JsonObject();
-            data.addProperty("snapshot_id", manifest.get("export_id").getAsString());
-            data.add("manifest", manifest);
+            data.addProperty("accepted", accepted);
+            data.add("job", RegistryDump.exportStatus());
+            if (!accepted) data.addProperty("message", "An export is already queued or running.");
+        } else if ("get_export_manifest".equals(name) || "get_export_status".equals(name)) {
+            data = new JsonObject();
             if ("get_export_status".equals(name)) {
-                JsonObject status = new JsonObject();
-                status.add("quality", manifest.has("quality") ? manifest.get("quality").deepCopy() : new JsonObject());
-                status.add("datasets", manifest.has("datasets") ? manifest.get("datasets").deepCopy() : new JsonObject());
-                data.add("status", status);
+                data.add("job", RegistryDump.exportStatus());
+                try {
+                    JsonObject manifest = readLatestManifest();
+                    data.addProperty("snapshot_id", manifest.get("export_id").getAsString());
+                    data.add("manifest", manifest);
+                    JsonObject status = new JsonObject();
+                    status.add("quality", manifest.has("quality") ? manifest.get("quality").deepCopy() : new JsonObject());
+                    status.add("datasets", manifest.has("datasets") ? manifest.get("datasets").deepCopy() : new JsonObject());
+                    data.add("status", status);
+                } catch (McpError unavailable) {
+                    data.addProperty("snapshot_available", false);
+                }
+            } else {
+                JsonObject manifest = readLatestManifest();
+                data.addProperty("snapshot_id", manifest.get("export_id").getAsString());
+                data.add("manifest", manifest);
             }
         } else if ("get_export_page".equals(name)) {
             String dataset = args.has("dataset") ? args.get("dataset").getAsString() : "";
