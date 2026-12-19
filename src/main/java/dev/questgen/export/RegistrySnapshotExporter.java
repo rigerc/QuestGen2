@@ -33,6 +33,7 @@ import net.neoforged.neoforge.fluids.FluidType;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
@@ -49,9 +50,24 @@ public final class RegistrySnapshotExporter {
         ADAPTERS.register(adapter);
     }
 
+    private record Collected(QuestDataCollector collector, Map<String, String> runtime) {}
+
     public static ExportManager.PublishedSnapshot export(MinecraftServer server,
             JsonObject items, JsonObject itemTags, JsonObject entities,
             JsonObject dimensions, JsonObject biomes) throws IOException {
+        Collected collected = collect(server, items, itemTags, entities, dimensions, biomes);
+        return ExportManager.publish(server.getServerDirectory(), collected.collector(), 3, collected.runtime());
+    }
+
+    public static CompletableFuture<ExportManager.PublishedSnapshot> exportAsync(MinecraftServer server,
+            JsonObject items, JsonObject itemTags, JsonObject entities,
+            JsonObject dimensions, JsonObject biomes) {
+        Collected collected = collect(server, items, itemTags, entities, dimensions, biomes);
+        return ExportManager.publishAsync(server.getServerDirectory(), collected.collector(), 3, collected.runtime());
+    }
+
+    private static Collected collect(MinecraftServer server, JsonObject items, JsonObject itemTags,
+            JsonObject entities, JsonObject dimensions, JsonObject biomes) {
         QuestDataCollector collector = new QuestDataCollector();
         addItems(collector, items);
         addTags(collector, itemTags);
@@ -75,8 +91,7 @@ public final class RegistrySnapshotExporter {
         addFluids(collector);
         addRecipes(collector, server);
         addQuestbook(collector, server);
-        // These capabilities need dedicated runtime APIs. Empty is not interpreted
-        // as proof that the pack has no such content.
+
         collector.ensureDataset("loot_tables");
         collector.ensureDataset("structures");
         collector.ensureDataset("structure_sets");
@@ -96,8 +111,6 @@ public final class RegistrySnapshotExporter {
         collector.diagnostic("biomes", "Biome registry records do not establish actual generated locations or structure placement.");
         collector.diagnostic("recipes", "Ingredient codec predicates and serializer IDs are preserved; serializer conditions, machine requirements, processing duration, energy, and secondary outputs need adapter-specific extraction.");
 
-        // Optional adapters are registered by integration mods. Their absence
-        // never makes generic registry extraction fail.
         ADAPTERS.extractAvailable(server.registryAccess(), collector);
         ProgressionGraphBuilder.addRecipeRelationships(collector);
 
@@ -108,7 +121,7 @@ public final class RegistrySnapshotExporter {
         runtime.put("mod_count", Integer.toString(ModList.get().size()));
         runtime.put("adapter_count", Integer.toString(ADAPTERS.versions().size()));
         runtime.put("adapter_versions", String.join(",", ADAPTERS.versions()));
-        return ExportManager.publish(server.getServerDirectory(), collector, 3, runtime);
+        return new Collected(collector, Map.copyOf(runtime));
     }
 
     private static void addItems(QuestDataCollector collector, JsonObject source) {
