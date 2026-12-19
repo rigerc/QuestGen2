@@ -197,14 +197,14 @@ public final class RegistrySnapshotExporter {
                     properties.addProperty("definition_status", table == LootTable.EMPTY ? "empty_or_missing" : "complete");
                     JsonElement definition = encoded.result().get();
                     properties.add("definition", definition);
-                    if ("entity".equals(ownerType)) {
+                    if ("entity".equals(ownerType) || "block".equals(ownerType)) {
                         Set<String> possibleDrops = new TreeSet<>();
                         collectLootItems(definition, possibleDrops);
                         for (String itemId : possibleDrops)
                             if (BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(itemId)))
                                 collector.addRelationship(itemId, ownerId, "DROPPED_BY",
                                     new DataProvenance(lootId, DataProvenance.Confidence.CONFIRMED,
-                                        "Item entry in entity loot table; conditions and weights determine actual drop chance"));
+                                        "Item entry in " + ownerType + " loot table; conditions and weights determine actual drop chance"));
                     }
                 } else {
                     properties.addProperty("definition_status", "partial");
