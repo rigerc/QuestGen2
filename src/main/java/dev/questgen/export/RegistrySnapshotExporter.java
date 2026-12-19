@@ -265,6 +265,18 @@ public final class RegistrySnapshotExporter {
         }
     }
 
+    private static void collectIngredientTags(JsonElement element, Set<String> tags) {
+        if (element == null || element.isJsonNull()) return;
+        if (element.isJsonObject()) {
+            JsonObject object = element.getAsJsonObject();
+            JsonElement tag = object.get("tag");
+            if (tag != null && tag.isJsonPrimitive()) tags.add(tag.getAsString());
+            object.entrySet().forEach(entry -> collectIngredientTags(entry.getValue(), tags));
+        } else if (element.isJsonArray()) {
+            for (JsonElement child : element.getAsJsonArray()) collectIngredientTags(child, tags);
+        }
+    }
+
     private static void collectLootItems(JsonElement element, Set<String> itemIds,
             Set<String> nestedTables, QuestDataCollector collector, String lootTableId) {
         if (element == null || element.isJsonNull()) return;
@@ -741,7 +753,16 @@ public final class RegistrySnapshotExporter {
                 try {
                     var encodedPredicate = Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, ingredient);
                     if (encodedPredicate.result().isPresent()) {
-                        input.add("predicate", encodedPredicate.result().get());
+                        JsonElement predicate = encodedPredicate.result().get();
+                        input.add("predicate", predicate);
+                        Set<String> ingredientTags = new TreeSet<>();
+                        collectIngredientTags(predicate, ingredientTags);
+                        if (ingredientTags.size() == 1) input.addProperty("tag", ingredientTags.iterator().next());
+                        else if (!ingredientTags.isEmpty()) {
+                            JsonArray tagArray = new JsonArray();
+                            ingredientTags.forEach(tagArray::add);
+                            input.add("tags", tagArray);
+                        }
                     } else {
                         input.add("predicate", JsonNull.INSTANCE);
                         collector.diagnostic("recipes", holder.id() + ": ingredient predicate serialization failed: " + encodedPredicate);
