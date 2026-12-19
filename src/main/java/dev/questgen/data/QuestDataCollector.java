@@ -1,0 +1,71 @@
+package dev.questgen.data;
+
+import com.google.gson.*;
+import java.util.*;
+
+/**
+ * Thread-confined collector for normalized records. Callers must submit detached
+ * JSON values, never live Minecraft objects. Dataset keys are stable schema names.
+ */
+public final class QuestDataCollector {
+    private final Map<String, NavigableMap<String, JsonObject>> datasets = new TreeMap<>();
+    private final List<JsonObject> relationships = new ArrayList<>();
+    private final Map<String, List<String>> diagnostics = new TreeMap<>();
+
+    public void addRecord(String dataset, JsonObject record) {
+        Objects.requireNonNull(dataset, "dataset");
+        Objects.requireNonNull(record, "record");
+        String id = requiredString(record, "id");
+        datasets.computeIfAbsent(dataset, ignored -> new TreeMap<>()).put(id, record.deepCopy());
+    }
+
+    public void addRelationship(String source, String target, String type, DataProvenance provenance) {
+        JsonObject edge = new JsonObject();
+        edge.addProperty("source", Objects.requireNonNull(source));
+        edge.addProperty("target", Objects.requireNonNull(target));
+        edge.addProperty("relationship", Objects.requireNonNull(type));
+        JsonObject evidence = new JsonObject();
+        evidence.addProperty("source", provenance.source());
+        evidence.addProperty("confidence", provenance.confidence().name().toLowerCase(Locale.ROOT));
+        evidence.addProperty("details", provenance.details());
+        edge.add("provenance", evidence);
+        relationships.add(edge);
+    }
+
+    public void diagnostic(String dataset, String message) {
+        diagnostics.computeIfAbsent(dataset, ignored -> new ArrayList<>()).add(message);
+    }
+
+    public Map<String, JsonElement> datasets() {
+        Map<String, JsonElement> copy = new TreeMap<>();
+        datasets.forEach((name, records) -> {
+            JsonArray array = new JsonArray();
+            records.values().forEach(record -> array.add(record.deepCopy()));
+            copy.put(name, array);
+        });
+        return Collections.unmodifiableMap(copy);
+    }
+
+    public JsonArray relationships() {
+        JsonArray result = new JsonArray();
+        relationships.forEach(edge -> result.add(edge.deepCopy()));
+        return result;
+    }
+
+    public Map<String, List<String>> diagnostics() {
+        Map<String, List<String>> copy = new TreeMap<>();
+        diagnostics.forEach((key, value) -> copy.put(key, List.copyOf(value)));
+        return Collections.unmodifiableMap(copy);
+    }
+
+    public int count(String dataset) {
+        return datasets.getOrDefault(dataset, Collections.emptyNavigableMap()).size();
+    }
+
+    private static String requiredString(JsonObject object, String field) {
+        JsonElement value = object.get(field);
+        if (value == null || !value.isJsonPrimitive() || value.getAsString().isBlank())
+            throw new IllegalArgumentException("Record requires non-empty " + field);
+        return value.getAsString();
+    }
+}
