@@ -85,8 +85,9 @@ public final class RegistrySnapshotExporter {
             record.addProperty("display_name", entry.getValue().getAsString());
             JsonObject properties = new JsonObject();
             var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(entry.getKey()));
-            properties.addProperty("max_stack_size", item.getMaxStackSize());
-            properties.addProperty("max_durability", item.getMaxDamage());
+            ItemStack defaultStack = new ItemStack(item);
+            properties.addProperty("max_stack_size", item.getMaxStackSize(defaultStack));
+            properties.addProperty("max_durability", item.getMaxDamage(defaultStack));
             record.add("properties", properties);
             collector.addRecord("items", record);
         }
