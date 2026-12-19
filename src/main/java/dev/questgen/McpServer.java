@@ -532,6 +532,7 @@ public final class McpServer {
                 entry.add("records", page.get("records"));
                 entry.addProperty("total", page.get("total").getAsInt());
                 entry.addProperty("truncated", page.get("has_more").getAsBoolean());
+                entry.add("next_cursor", page.get("next_cursor").deepCopy());
                 entry.add("coverage", coverage.get(dataset).deepCopy());
                 datasets.add(dataset, entry);
             }
