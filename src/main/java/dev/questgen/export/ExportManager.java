@@ -155,6 +155,8 @@ public final class ExportManager {
             latest.addProperty("export_id", id);
             latest.addProperty("manifest", "snapshots/" + id + "/manifest.json");
             Path latestTmp = root.resolve("latest.json.tmp");
+            if (Files.isSymbolicLink(latestTmp))
+                throw new IOException("Latest snapshot pointer temporary file may not be a symbolic link");
             Files.writeString(latestTmp, JSON.toJson(latest) + System.lineSeparator(), StandardCharsets.UTF_8);
             try { Files.move(latestTmp, root.resolve("latest.json"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
             catch (AtomicMoveNotSupportedException ignored) {
