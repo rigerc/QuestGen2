@@ -68,7 +68,7 @@ public final class RegistrySnapshotExporter {
         collector.diagnostic("blocks", "Block registry identities and default-state descriptions are exported; hardness and harvest requirements are not yet extracted.");
         collector.diagnostic("dimensions", "Dimension records describe currently loaded levels; unloaded dimension stems are not included.");
         collector.diagnostic("biomes", "Biome registry records do not establish actual generated locations or structure placement.");
-        collector.diagnostic("recipes", "Generic ingredient alternatives are expanded for display; tag predicates, serializer conditions, and machine requirements need adapter-specific extraction.");
+        collector.diagnostic("recipes", "Ingredient codec predicates and serializer IDs are preserved; serializer conditions, machine requirements, processing duration, energy, and secondary outputs need adapter-specific extraction.");
 
         // Optional adapters are registered by integration mods. Their absence
         // never makes generic registry extraction fail.
