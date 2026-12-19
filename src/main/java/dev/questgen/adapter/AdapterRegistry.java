@@ -16,22 +16,34 @@ public final class AdapterRegistry {
     }
 
     public void extractAvailable(RegistryAccess registries, QuestDataCollector collector) {
-        adapters.sort(Comparator.comparing(QuestDataAdapter::getModId));
-        for (QuestDataAdapter adapter : adapters) {
+        List<QuestDataAdapter> ordered = new ArrayList<>(adapters);
+        ordered.sort(Comparator.comparing(AdapterRegistry::safeModId));
+        for (QuestDataAdapter adapter : ordered) {
+            String modId = safeModId(adapter);
             try {
                 if (!adapter.isAvailable(registries)) {
-                    collector.diagnostic("adapters", adapter.getModId() + ": unavailable");
+                    collector.diagnostic("adapters", modId + ": unavailable");
                     continue;
                 }
                 adapter.extract(registries, collector);
-            } catch (Exception exception) {
-                collector.diagnostic("adapters", adapter.getModId() + ": extraction failed: " + exception.getMessage());
+            } catch (Exception | LinkageError exception) {
+                collector.diagnostic("adapters", modId + ": extraction failed: " + exception.getMessage());
             }
         }
     }
 
     public List<String> versions() {
-        return adapters.stream().sorted(Comparator.comparing(QuestDataAdapter::getModId))
-            .map(a -> a.getModId() + "@" + a.getAdapterVersion()).toList();
+        return adapters.stream().sorted(Comparator.comparing(AdapterRegistry::safeModId))
+            .map(a -> safeModId(a) + "@" + safeVersion(a)).toList();
+    }
+
+    private static String safeModId(QuestDataAdapter adapter) {
+        try { return adapter.getModId(); }
+        catch (LinkageError error) { return "unavailable-adapter"; }
+    }
+
+    private static String safeVersion(QuestDataAdapter adapter) {
+        try { return adapter.getAdapterVersion(); }
+        catch (LinkageError error) { return "unavailable"; }
     }
 }
