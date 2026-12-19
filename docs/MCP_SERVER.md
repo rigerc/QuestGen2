@@ -72,7 +72,7 @@ Some capabilities remain explicitly partial:
 - Spawn placement predicates, structure-specific spawn override application at runtime, and event-driven dynamic spawn changes are not fully represented. Loot table definitions preserve pools, conditions, weights and functions; global loot modifiers and context-dependent dynamic drops are not resolved into guaranteed item outcomes.
 - Structure biome allowlists, spawn overrides, weighted structure-set placement definitions, and configured/placed world-generation features are extracted. Ore target states are associated with biomes and dimensions through derived relationships. Actual generated locations and dimension-specific placement are not observed; custom feature configs may require adapters.
 - Machine capabilities and processing systems require optional mod adapters.
-- Fluid physical properties, container mappings and conversions are not yet extracted.
+- FluidType physical properties and registered bucket associations are extracted. Non-bucket containers and machine processing conversions still require adapters.
 - Block hardness and harvest requirements are not yet extracted.
 - Dimension records describe the active dimension data available to the exporter; structure and biome relationships are configuration evidence, not proof that a location has generated in a particular world.
 
