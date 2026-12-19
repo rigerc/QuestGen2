@@ -493,11 +493,11 @@ public final class McpServer {
             Map<String, List<String>> profiles = Map.of(
                 "exploration", List.of("entities", "biomes", "dimensions", "structures", "loot_tables", "quests"),
                 "combat", List.of("entities", "loot_tables", "items", "quests"),
-                "technology", List.of("items", "blocks", "recipes", "fluids", "machines", "quests", "progression_graph"),
+                "technology", List.of("mods", "items", "blocks", "recipes", "fluids", "machines", "quests", "progression_graph"),
                 "resource_gathering", List.of("items", "blocks", "entities", "biomes", "dimensions", "recipes", "loot_tables"),
-                "magic", List.of("items", "blocks", "recipes", "machines", "fluids", "quests"),
-                "automation", List.of("items", "blocks", "recipes", "machines", "fluids"),
-                "complete", List.of("items", "blocks", "tags", "recipes", "entities", "loot_tables", "biomes", "dimensions",
+                "magic", List.of("mods", "items", "blocks", "recipes", "machines", "fluids", "quests"),
+                "automation", List.of("mods", "items", "blocks", "recipes", "machines", "fluids"),
+                "complete", List.of("mods", "items", "blocks", "tags", "recipes", "entities", "loot_tables", "biomes", "dimensions",
                     "structures", "fluids", "machines", "questbook", "quests", "progression_graph"));
             if (!profiles.containsKey(profile)) throw new McpError(-32602, "Unknown quest context profile");
             JsonObject manifest = readLatestManifest();
