@@ -11,8 +11,10 @@ public final class QuestDataCollector {
     private final Map<String, NavigableMap<String, JsonObject>> datasets = new TreeMap<>();
     private final List<JsonObject> relationships = new ArrayList<>();
     private final Map<String, List<String>> diagnostics = new TreeMap<>();
+    private volatile boolean frozen;
 
     public void addRecord(String dataset, JsonObject record) {
+        ensureMutable();
         Objects.requireNonNull(dataset, "dataset");
         Objects.requireNonNull(record, "record");
         String id = requiredString(record, "id");
@@ -22,6 +24,7 @@ public final class QuestDataCollector {
     }
 
     public void addRelationship(String source, String target, String type, DataProvenance provenance) {
+        ensureMutable();
         JsonObject edge = new JsonObject();
         edge.addProperty("source", Objects.requireNonNull(source));
         edge.addProperty("target", Objects.requireNonNull(target));
@@ -35,10 +38,21 @@ public final class QuestDataCollector {
     }
 
     public void diagnostic(String dataset, String message) {
+        ensureMutable();
         diagnostics.computeIfAbsent(dataset, ignored -> new ArrayList<>()).add(message);
     }
 
-    /** Deep detached copy suitable for handing to a background serializer. */
+    /** Freeze this detached JSON collector before handing it to a background serializer. */
+    public QuestDataCollector freeze() {
+        frozen = true;
+        return this;
+    }
+
+    private void ensureMutable() {
+        if (frozen) throw new IllegalStateException("Quest data collector is frozen");
+    }
+
+    /** Deep detached copy suitable for independent processing. */
     public QuestDataCollector detachedCopy() {
         QuestDataCollector copy = new QuestDataCollector();
         datasets.forEach((name, records) -> {
@@ -74,6 +88,7 @@ public final class QuestDataCollector {
     }
 
     public void ensureDataset(String dataset) {
+        ensureMutable();
         datasets.computeIfAbsent(Objects.requireNonNull(dataset), ignored -> new TreeMap<>());
     }
 
