@@ -10,6 +10,7 @@ import java.security.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Stream;
+import java.util.logging.Logger;
 
 /**
  * Publishes immutable, checksummed JSON snapshots. All records must already be
@@ -17,6 +18,7 @@ import java.util.stream.Stream;
  */
 public final class ExportManager {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final Logger LOGGER = Logger.getLogger(ExportManager.class.getName());
     private static final int DEFAULT_RETENTION = 3;
     private ExportManager() {}
 
@@ -142,7 +144,10 @@ public final class ExportManager {
             catch (AtomicMoveNotSupportedException ignored) {
                 Files.move(latestTmp, root.resolve("latest.json"), StandardCopyOption.REPLACE_EXISTING);
             }
-            prune(snapshots, retention, id);
+            try { prune(snapshots, retention, id); }
+            catch (IOException cleanupFailure) {
+                LOGGER.warning("Snapshot published but retention cleanup failed: " + cleanupFailure.getMessage());
+            }
             return new PublishedSnapshot(id, destination, manifest);
         } finally {
             if (!published) deleteTree(staging);
