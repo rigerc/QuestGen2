@@ -14,6 +14,7 @@ public final class QuestDataValidator {
     public static Report validate(QuestDataCollector collector) {
         List<String> errors = new ArrayList<>(), warnings = new ArrayList<>();
         Set<String> ids = new HashSet<>();
+        Set<String> allRecordIds = new HashSet<>();
         int count = 0;
         for (Map.Entry<String, JsonElement> dataset : collector.datasets().entrySet()) {
             if (!dataset.getValue().isJsonArray()) {
@@ -29,6 +30,7 @@ public final class QuestDataValidator {
                 String id = value.getAsJsonObject().get("id").getAsString();
                 if (!ids.add(dataset.getKey() + ":" + id))
                     errors.add(dataset.getKey() + ": duplicate id " + id);
+                allRecordIds.add(id);
             }
         }
         JsonArray edges = collector.relationships();
@@ -39,6 +41,8 @@ public final class QuestDataValidator {
             String target = edge.get("target").getAsString();
             String type = edge.get("relationship").getAsString();
             if (source.equals(target)) warnings.add("Self relationship: " + source + " (" + type + ")");
+            if (!allRecordIds.contains(source)) errors.add("Relationship source is missing: " + source);
+            if (!allRecordIds.contains(target)) errors.add("Relationship target is missing: " + target);
             String key = source + "|" + type + "|" + target;
             if (!edgeKeys.add(key)) errors.add("Duplicate relationship: " + key);
         }
