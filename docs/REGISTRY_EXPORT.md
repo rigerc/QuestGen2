@@ -67,4 +67,4 @@ Optional adapters implement `QuestDataAdapter`, report their mod ID and adapter 
 
 ## Operational notes
 
-The current registry capture is invoked by the existing startup dump and `/questgen dump` command. Runtime extraction is performed while the server is handling that dump; normalization and JSON snapshot publication are not yet a cancellable background export job. Large-modpack tick impact must be profiled before claiming asynchronous/non-blocking export behavior.
+The current registry capture is invoked by the existing startup dump, `/questgen dump`, or the MCP export job. Live registry and world extraction runs on the server thread and is converted into frozen detached JSON records. Validation, graph analysis, normalized JSON serialization, checksumming and atomic snapshot publication run asynchronously. The legacy compatibility-dump files are still written during server-thread extraction. Export cancellation and incremental/staged extraction remain future work; large-modpack extraction tick impact must be profiled.
