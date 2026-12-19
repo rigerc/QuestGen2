@@ -62,6 +62,7 @@ public final class RegistrySnapshotExporter {
         addSpawns(collector, server, seenLootTables);
         addStructures(collector, server);
         addStructureSets(collector, server);
+        addDerivedWorldRelationships(collector);
         addBlocks(collector, seenLootTables, server);
         addFluids(collector);
         addRecipes(collector, server);
@@ -395,6 +396,51 @@ public final class RegistrySnapshotExporter {
                 collector.diagnostic("structure_sets", id + ": structure set extraction failed: " + exception.getMessage());
             }
         }
+    }
+
+    private static void addDerivedWorldRelationships(QuestDataCollector collector) {
+        Map<String, Set<String>> biomeDimensions = new TreeMap<>();
+        Map<String, Set<String>> structureBiomes = new TreeMap<>();
+        Map<String, Set<String>> entityBiomes = new TreeMap<>();
+        JsonArray edges = collector.relationships();
+        for (JsonElement element : edges) {
+            if (!element.isJsonObject()) continue;
+            JsonObject edge = element.getAsJsonObject();
+            String source = edge.get("source").getAsString();
+            String target = edge.get("target").getAsString();
+            String type = edge.get("relationship").getAsString();
+            if ("GENERATES_IN".equals(type)) {
+                if (source.startsWith("minecraft:") || source.contains(":")) {
+                    // Distinguish structure->biome from biome->dimension by the
+                    // known records and evidence strings, not by namespace.
+                    JsonObject evidence = edge.has("provenance") ? edge.getAsJsonObject("provenance") : new JsonObject();
+                    String details = evidence.has("details") ? evidence.get("details").getAsString() : "";
+                    if (details.startsWith("Structure biome allowlist"))
+                        structureBiomes.computeIfAbsent(source, ignored -> new TreeSet<>()).add(target);
+                    else if (details.startsWith("Biome source possibleBiomes"))
+                        biomeDimensions.computeIfAbsent(source, ignored -> new TreeSet<>()).add(target);
+                }
+            } else if ("SPAWNS_IN".equals(type)) {
+                entityBiomes.computeIfAbsent(source, ignored -> new TreeSet<>()).add(target);
+            }
+        }
+        Set<String> derived = new HashSet<>();
+        structureBiomes.forEach((structure, biomes) -> biomes.forEach(biome ->
+            biomeDimensions.getOrDefault(biome, Set.of()).forEach(dimension -> {
+                if (derived.add("structure|" + structure + "|" + dimension))
+                    collector.addRelationship(structure, dimension, "GENERATES_IN",
+                        new DataProvenance("structure/biome/dimension graph",
+                            DataProvenance.Confidence.DERIVED,
+                            "Structure biome allowlist intersected with dimension biome source; not proof of actual placement"));
+            })));
+        entityBiomes.forEach((entity, biomes) -> biomes.forEach(biome ->
+            biomeDimensions.getOrDefault(biome, Set.of()).forEach(dimension -> {
+                if (derived.add("entity|" + entity + "|" + dimension))
+                    collector.addRelationship(entity, dimension, "SPAWNS_IN",
+                        new DataProvenance("entity/biome/dimension graph",
+                            DataProvenance.Confidence.DERIVED,
+                            "Biome spawn association intersected with dimension biome source"));
+            })));
     }
 
     private static void addBlocks(QuestDataCollector collector, Set<String> seenLootTables, MinecraftServer server) {
