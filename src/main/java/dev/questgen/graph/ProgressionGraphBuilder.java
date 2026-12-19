@@ -33,9 +33,13 @@ public final class ProgressionGraphBuilder {
                         new DataProvenance(recipeId, DataProvenance.Confidence.CONFIRMED,
                             i == 0 ? "First expanded recipe ingredient alternative" : "Alternative accepted by the same ingredient predicate"));
                 }
+                Set<String> tags = new TreeSet<>();
                 String tag = string(ingredient, "tag");
-                if (tag != null) collector.addRelationship("tag:" + tag, recipeId, "CONSUMES",
-                    new DataProvenance(recipeId, DataProvenance.Confidence.CONFIRMED, "Tag ingredient"));
+                if (tag != null) tags.add(tag);
+                for (JsonElement tagValue : array(ingredient, "tags"))
+                    if (tagValue.isJsonPrimitive()) tags.add(tagValue.getAsString());
+                for (String tagId : tags) collector.addRelationship("tag:" + tagId, recipeId, "CONSUMES",
+                    new DataProvenance(recipeId, DataProvenance.Confidence.CONFIRMED, "Ingredient tag predicate"));
             }
         }
     }
