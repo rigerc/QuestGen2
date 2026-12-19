@@ -7,7 +7,7 @@ import java.util.*;
 public final class GraphValidator {
     private GraphValidator() {}
 
-    public record Report(List<List<String>> cycles, List<String> itemsWithoutRecipeOutput) {
+    public record Report(List<List<String>> cycles, List<String> itemsWithoutRecipeOutput, boolean analysisTruncated) {
         public Report {
             cycles = cycles.stream().map(List::copyOf).toList();
             itemsWithoutRecipeOutput = List.copyOf(itemsWithoutRecipeOutput);
@@ -39,23 +39,25 @@ public final class GraphValidator {
                 }
             }
         }
-        List<List<String>> cycles = findCycles(graph);
+        boolean[] truncated = {false};
+        List<List<String>> cycles = findCycles(graph, truncated);
         Set<String> unproduced = new TreeSet<>(allItems);
         unproduced.removeAll(produced);
-        return new Report(cycles, new ArrayList<>(unproduced));
+        return new Report(cycles, new ArrayList<>(unproduced), truncated[0]);
     }
 
-    private static List<List<String>> findCycles(Map<String, Set<String>> graph) {
+    private static List<List<String>> findCycles(Map<String, Set<String>> graph, boolean[] truncated) {
         Set<String> visited = new HashSet<>(), active = new HashSet<>();
         Deque<String> path = new ArrayDeque<>();
         Set<String> unique = new TreeSet<>();
         List<List<String>> cycles = new ArrayList<>();
-        for (String node : graph.keySet()) visit(node, graph, visited, active, path, unique, cycles);
+        for (String node : graph.keySet()) visit(node, graph, visited, active, path, unique, cycles, truncated);
         return cycles;
     }
 
     private static void visit(String node, Map<String, Set<String>> graph, Set<String> visited,
-            Set<String> active, Deque<String> path, Set<String> unique, List<List<String>> cycles) {
+            Set<String> active, Deque<String> path, Set<String> unique, List<List<String>> cycles,
+            boolean[] truncated) {
         if (active.contains(node)) {
             List<String> cycle = new ArrayList<>();
             boolean capture = false;
@@ -68,11 +70,12 @@ public final class GraphValidator {
             if (unique.add(key)) cycles.add(cycle);
             return;
         }
+        if (path.size() >= 512) { truncated[0] = true; return; }
         if (!visited.add(node)) return;
         active.add(node);
         path.addLast(node);
         for (String next : graph.getOrDefault(node, Set.of()))
-            visit(next, graph, visited, active, path, unique, cycles);
+            visit(next, graph, visited, active, path, unique, cycles, truncated);
         path.removeLast();
         active.remove(node);
     }
