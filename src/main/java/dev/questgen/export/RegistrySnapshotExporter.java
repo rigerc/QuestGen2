@@ -864,6 +864,11 @@ public final class RegistrySnapshotExporter {
         source.addProperty("mod_id", modId == null || modId.isBlank() ? "unknown" : modId);
         source.addProperty("registry", registry);
         record.add("source", source);
+        JsonObject provenance = new JsonObject();
+        provenance.addProperty("source", registry);
+        provenance.addProperty("confidence", "confirmed");
+        provenance.addProperty("details", "Directly extracted from active runtime registry or quest definition data");
+        record.add("provenance", provenance);
         record.addProperty("data_version", 1);
         record.addProperty("extraction_status", "complete");
         return record;
