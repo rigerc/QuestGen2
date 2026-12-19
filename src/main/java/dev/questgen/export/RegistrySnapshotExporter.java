@@ -206,7 +206,7 @@ public final class RegistrySnapshotExporter {
     private static void addAllLootTables(QuestDataCollector collector, MinecraftServer server,
             Set<String> seenLootTables) {
         try {
-            for (ResourceLocation id : server.getLootData().getKeys(LootDataType.TABLE))
+            for (ResourceLocation id : server.reloadableRegistries().getKeys(LootDataType.TABLE.registryKey()))
                 addLootTableDefinition(collector, server, id.toString(), null, null, seenLootTables);
         } catch (RuntimeException exception) {
             collector.diagnostic("loot_tables", "Could not enumerate all runtime loot tables: " + exception.getMessage());
