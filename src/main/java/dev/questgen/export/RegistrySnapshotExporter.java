@@ -18,6 +18,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
@@ -58,6 +59,7 @@ public final class RegistrySnapshotExporter {
         addRawRegistry(collector, "dimensions", "dimension", "minecraft:dimension_type", dimensions);
         addRawRegistry(collector, "biomes", "biome", "minecraft:worldgen/biome", biomes);
         addSpawns(collector, server, seenLootTables);
+        addStructures(collector, server);
         addBlocks(collector, seenLootTables, server);
         addFluids(collector);
         addRecipes(collector, server);
@@ -69,7 +71,7 @@ public final class RegistrySnapshotExporter {
         collector.ensureDataset("machines");
         collector.ensureDataset("spawn_entries");
         collector.diagnostic("loot_tables", "Runtime loot table definitions are preserved; global loot modifiers and context-dependent dynamic drops are not resolved into guaranteed item outcomes.");
-        collector.diagnostic("structures", "Configured and placed structure generation associations are not implemented yet.");
+        collector.diagnostic("structures", "Structure biome allowlists and spawn overrides are exported; structure-set placements, dimensions and actual generated locations are not yet extracted.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
         collector.diagnostic("entities", "Living entity default attributes and default loot-table IDs are exported; spawn placement predicates and non-biome spawn overrides are not included.");
         collector.diagnostic("blocks", "Block registry identities, item forms, default loot table IDs and default-state descriptions are exported; hardness and harvest requirements are not yet extracted.");
@@ -300,6 +302,56 @@ public final class RegistrySnapshotExporter {
                 }
             } catch (RuntimeException exception) {
                 collector.diagnostic("spawn_entries", biomeId + ": spawn extraction failed: " + exception.getMessage());
+            }
+        }
+    }
+
+    private static void addStructures(QuestDataCollector collector, MinecraftServer server) {
+        var registry = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        for (ResourceLocation id : registry.keySet().stream()
+                .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
+            try {
+                Structure structure = registry.get(id);
+                var settings = structure.getModifiedStructureSettings();
+                JsonObject record = base(id.toString(), "structure", "minecraft:worldgen/structure");
+                record.addProperty("display_name", id.toString());
+                JsonObject properties = new JsonObject();
+                ResourceLocation typeId = BuiltInRegistries.STRUCTURE_TYPE.getKey(structure.type());
+                properties.addProperty("structure_type", typeId == null ? "unresolved" : typeId.toString());
+                properties.addProperty("generation_step", settings.step().toString());
+                properties.addProperty("terrain_adaptation", settings.terrainAdaptation().toString());
+                JsonArray biomes = new JsonArray();
+                for (Holder<net.minecraft.world.level.biome.Biome> holder : settings.biomes()) {
+                    holder.unwrapKey().ifPresent(key -> {
+                        String biomeId = key.location().toString();
+                        biomes.add(biomeId);
+                        collector.addRelationship(id.toString(), biomeId, "GENERATES_IN",
+                            new DataProvenance(id.toString(), DataProvenance.Confidence.CONFIRMED,
+                                "Structure biome allowlist; actual placement also requires a matching structure set"));
+                    });
+                }
+                properties.add("allowed_biomes", biomes);
+                JsonObject overrides = new JsonObject();
+                settings.spawnOverrides().forEach((category, override) -> {
+                    JsonObject value = new JsonObject();
+                    value.addProperty("bounding_box", override.boundingBox().toString());
+                    JsonArray spawns = new JsonArray();
+                    for (var spawn : override.spawns().unwrap()) {
+                        JsonObject entry = new JsonObject();
+                        entry.addProperty("entity_id", BuiltInRegistries.ENTITY_TYPE.getKey(spawn.type).toString());
+                        entry.addProperty("weight", spawn.getWeight().asInt());
+                        entry.addProperty("min_count", spawn.minCount);
+                        entry.addProperty("max_count", spawn.maxCount);
+                        spawns.add(entry);
+                    }
+                    value.add("spawns", spawns);
+                    overrides.add(category.getName(), value);
+                });
+                properties.add("spawn_overrides", overrides);
+                record.add("properties", properties);
+                collector.addRecord("structures", record);
+            } catch (RuntimeException exception) {
+                collector.diagnostic("structures", id + ": structure extraction failed: " + exception.getMessage());
             }
         }
     }
