@@ -10,11 +10,13 @@ config/questgen/exports/
   snapshots/
     <timestamp>-<random>/
       manifest.json
+      mods.json
       items.json
       blocks.json
       tags.json
       recipes.json
       entities.json
+      spawn_entries.json
       biomes.json
       dimensions.json
       fluids.json
@@ -45,17 +47,17 @@ Page size is limited to 200 records (100 for context profiles). A cursor encodes
 
 ## Current coverage and limitations
 
-The normalized exporter currently includes item identities and basic stack/durability metadata, block identities, item tags, living entity default attributes, biome and loaded-dimension records, fluid identities, generic recipe inputs/outputs, and quest/chapter identity summaries. Recipe serializer IDs and the original Ingredient codec predicate are preserved; expanded item alternatives are display aids and do not replace that predicate. Serializer conditions, machine requirements, processing time, energy and secondary outputs are not yet available through this generic path.
+The normalized exporter currently includes installed mod versions, item identities and basic stack/durability metadata, block identities and item forms, tags for item/block/entity/fluid/biome registries, living entity default attributes, biome spawn weights and pack sizes, structure biome allowlists and spawn overrides, weighted structure-set placement definitions, biome/dimension associations, fluid identities, default block/entity loot-table references and encoded loot table definitions, generic recipe inputs/outputs, and full FTB chapter/quest SNBT definitions converted to JSON. Recipe serializer IDs and the original Ingredient codec predicate are preserved; expanded item alternatives are display aids and do not replace that predicate. Serializer conditions, machine requirements, processing time, energy and secondary outputs are not yet available through this generic path.
 
 The following datasets are present but explicitly partial/empty until their extractors or adapters are implemented:
 
-- Loot table identities and block/entity references are extracted; conditional pools, random quantity distributions and full table definitions remain unimplemented.
+- Loot table definitions include pools, entries, conditions, weights and functions. Global loot modifiers and context-dependent dynamic drops are not resolved into guaranteed outcomes.
 - Structure biome allowlists, spawn overrides and weighted structure-set placement definitions are exported; actual generated locations and dimension-specific placement are not observed.
 - Machine capabilities and processing systems.
-- Spawn placement, biome spawn weights and entity loot relationships.
+- Spawn placement predicates and runtime event-driven spawn changes. Biome spawn weights and pack sizes, plus potential item-to-entity/block loot relationships, are exported.
 - Fluid physical properties, tags, containers and conversions.
-- Full FTB Quests tasks, rewards, dependencies, icons and chapter metadata.
-- Complete block/fluid/entity tag indexes and world-generation placement evidence.
+- FTB Quests chapter and quest definitions are retained as complete structured SNBT-derived JSON; semantic interpretation of every custom task/reward type remains dependent on the installed FTB Quests schema.
+- Actual generated structure locations and dimension-specific placement evidence; registry and biome configuration alone do not prove a structure generates in a particular world.
 
 A partial dataset is not evidence that the modpack contains no such content. The manifest's status and warnings are authoritative coverage indicators. The existing live MCP registry and quest-authoring tools remain separate; this exporter does not read or write player progress.
 
