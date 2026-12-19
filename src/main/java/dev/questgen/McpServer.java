@@ -252,7 +252,9 @@ public final class McpServer {
         for (String profile : List.of("exploration", "combat", "technology", "resource_gathering", "magic", "automation", "complete"))
             profiles.add(profile);
         profileArg.add("enum", profiles); contextProps.add("profile", profileArg);
-        contextProps.add("page_size", pageSizeArg); contextSchema.add("properties", contextProps);
+        JsonObject contextPageSizeArg = new JsonObject(); contextPageSizeArg.addProperty("type", "integer");
+        contextPageSizeArg.addProperty("minimum", 1); contextPageSizeArg.addProperty("maximum", 100);
+        contextProps.add("page_size", contextPageSizeArg); contextSchema.add("properties", contextProps);
         tools.add(tool("export_quest_context", "Assemble a focused, coverage-aware quest-design context from the latest snapshot.", contextSchema));
         JsonObject result = new JsonObject(); result.add("tools", tools); return result;
     }
