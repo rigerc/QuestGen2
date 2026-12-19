@@ -9,6 +9,7 @@ import dev.questgen.QuestRepository;
 import dev.questgen.SnbtCodec;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.tags.TagKey;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -248,10 +249,20 @@ public final class RegistrySnapshotExporter {
         if (element == null || element.isJsonNull()) return;
         if (element.isJsonObject()) {
             JsonObject object = element.getAsJsonObject();
-            if (object.has("type") && object.has("name")
-                    && "minecraft:item".equals(object.get("type").getAsString())
-                    && object.get("name").isJsonPrimitive())
-                itemIds.add(object.get("name").getAsString());
+            if (object.has("type") && object.has("name") && object.get("name").isJsonPrimitive()) {
+                String type = object.get("type").getAsString();
+                String name = object.get("name").getAsString();
+                if ("minecraft:item".equals(type)) itemIds.add(name);
+                else if ("minecraft:tag".equals(type)) {
+                    try {
+                        TagKey<net.minecraft.world.item.Item> tag = TagKey.create(Registries.ITEM, ResourceLocation.parse(name));
+                        BuiltInRegistries.ITEM.getTag(tag).ifPresent(holders ->
+                            holders.forEach(holder -> itemIds.add(BuiltInRegistries.ITEM.getKey(holder.value()).toString())));
+                    } catch (RuntimeException ignored) {
+                        // The loot table definition remains preserved; unresolved tag membership is reported by the tag index.
+                    }
+                }
+            }
             for (Map.Entry<String, JsonElement> entry : object.entrySet())
                 collectLootItems(entry.getValue(), itemIds);
         } else if (element.isJsonArray()) {
