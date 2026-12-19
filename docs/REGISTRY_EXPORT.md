@@ -45,7 +45,7 @@ Page size is limited to 200 records (100 for context profiles). A cursor encodes
 
 ## Current coverage and limitations
 
-The normalized exporter currently includes item identities and basic stack/durability metadata, block identities, item tags, living entity default attributes, biome and loaded-dimension records, fluid identities, generic recipe inputs/outputs, and quest/chapter identity summaries. Recipe alternatives are expanded from the runtime Ingredient API; serializer IDs, custom predicates, datapack conditions, machine requirements, processing time and energy are not yet available through this generic path.
+The normalized exporter currently includes item identities and basic stack/durability metadata, block identities, item tags, living entity default attributes, biome and loaded-dimension records, fluid identities, generic recipe inputs/outputs, and quest/chapter identity summaries. Recipe serializer IDs and the original Ingredient codec predicate are preserved; expanded item alternatives are display aids and do not replace that predicate. Serializer conditions, machine requirements, processing time, energy and secondary outputs are not yet available through this generic path.
 
 The following datasets are present but explicitly partial/empty until their extractors or adapters are implemented:
 
