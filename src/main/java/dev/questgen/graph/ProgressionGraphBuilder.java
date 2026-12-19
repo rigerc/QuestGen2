@@ -26,10 +26,12 @@ public final class ProgressionGraphBuilder {
                 if (!input.isJsonObject()) continue;
                 JsonObject ingredient = input.getAsJsonObject();
                 JsonArray alternatives = array(ingredient, "alternatives");
-                for (JsonElement alternative : alternatives) {
-                    String item = itemId(alternative);
-                    if (item != null) collector.addRelationship(item, recipeId, "CONSUMES",
-                        new DataProvenance(recipeId, DataProvenance.Confidence.CONFIRMED, "Recipe ingredient alternative"));
+                for (int i = 0; i < alternatives.size(); i++) {
+                    String item = itemId(alternatives.get(i));
+                    if (item != null) collector.addRelationship(item, recipeId,
+                        i == 0 ? "CONSUMES" : "ALTERNATIVE_INPUT",
+                        new DataProvenance(recipeId, DataProvenance.Confidence.CONFIRMED,
+                            i == 0 ? "First expanded recipe ingredient alternative" : "Alternative accepted by the same ingredient predicate"));
                 }
                 String tag = string(ingredient, "tag");
                 if (tag != null) collector.addRelationship("tag:" + tag, recipeId, "CONSUMES",
