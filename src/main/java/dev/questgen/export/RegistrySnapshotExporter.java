@@ -505,7 +505,7 @@ public final class RegistrySnapshotExporter {
         for (ResourceLocation biomeId : biomeRegistry.keySet()) {
             try {
                 var settings = biomeRegistry.get(biomeId).modifiableBiomeInfo().get().generationSettings();
-                for (List<Holder<PlacedFeature>> step : settings.features()) {
+                for (var step : settings.features()) {
                     for (Holder<PlacedFeature> holder : step) {
                         var key = holder.unwrapKey();
                         if (key.isEmpty()) continue;
