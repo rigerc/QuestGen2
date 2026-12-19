@@ -70,7 +70,7 @@ The generic runtime exporter currently includes item and block identities, item/
 Some capabilities remain explicitly partial:
 - Recipe serializer IDs and original Ingredient codec predicates are preserved. Expanded item alternatives are display aids, not a replacement for the predicate. Recipe conditions, machine requirements, processing duration, energy and secondary outputs still require serializer- or mod-specific adapters.
 - Entity spawn placement and biome spawn weights are not yet extracted. Loot table IDs and block/entity references are included, but pool entries, conditions, random quantity distributions and full loot table definitions are not yet extracted.
-- Structure and world-generation placement associations are not yet extracted.
+- Structure biome allowlists, spawn overrides and weighted structure-set placement definitions are extracted. Actual generated locations and dimension-specific placement are not observed.
 - Machine capabilities and processing systems require optional mod adapters.
 - Fluid physical properties, container mappings and conversions are not yet extracted.
 - Block hardness and harvest requirements are not yet extracted.
