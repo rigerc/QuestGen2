@@ -55,6 +55,10 @@ public final class ExportManager {
             JsonObject versions = new JsonObject();
             runtime.forEach(versions::addProperty);
             manifest.add("runtime", versions);
+            manifest.addProperty("minecraft_version", runtime.getOrDefault("minecraft_version", "unknown"));
+            manifest.addProperty("neoforge_version", runtime.getOrDefault("neoforge_version", "unknown"));
+            try { manifest.addProperty("mod_count", Integer.parseInt(runtime.getOrDefault("mod_count", "0"))); }
+            catch (NumberFormatException ignored) { manifest.addProperty("mod_count", 0); }
 
             JsonObject datasetManifest = new JsonObject();
             Map<String, JsonElement> datasets = collector.datasets();
