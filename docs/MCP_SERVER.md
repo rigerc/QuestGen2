@@ -68,7 +68,7 @@ Cursors are bound to a snapshot ID and dataset. The server verifies the dataset 
 The generic runtime exporter currently includes item and block identities, item/block/entity/fluid/biome tags, mod inventory, living-entity default attributes, biome and loaded-dimension records, fluid identities, generic recipe inputs/outputs, and complete FTB chapter/quest SNBT definitions converted to JSON. Confirmed recipe and quest-dependency relationships are included in the progression graph. The manifest contains validation warnings, unresolved relationship references, recipe cycle diagnostics and a sample of items without a registered recipe output.
 
 Some capabilities remain explicitly partial:
-- Recipe serializer IDs, custom ingredient predicates, recipe conditions, machine requirements, processing duration, energy and secondary outputs require serializer- or mod-specific adapters. Generic ingredient alternatives are expanded for display and do not preserve the original predicate.
+- Recipe serializer IDs and original Ingredient codec predicates are preserved. Expanded item alternatives are display aids, not a replacement for the predicate. Recipe conditions, machine requirements, processing duration, energy and secondary outputs still require serializer- or mod-specific adapters.
 - Entity spawn placement, biome spawn weights, loot tables and conditional drops are not yet extracted.
 - Structure and world-generation placement associations are not yet extracted.
 - Machine capabilities and processing systems require optional mod adapters.
