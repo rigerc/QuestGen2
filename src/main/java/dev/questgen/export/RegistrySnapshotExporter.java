@@ -25,7 +25,13 @@ import java.util.function.Function;
  * immutable JSON copies and never retains live game objects.
  */
 public final class RegistrySnapshotExporter {
+    private static final AdapterRegistry ADAPTERS = new AdapterRegistry();
     private RegistrySnapshotExporter() {}
+
+    /** Registration hook for optional integration mods. */
+    public static void registerAdapter(dev.questgen.adapter.QuestDataAdapter adapter) {
+        ADAPTERS.register(adapter);
+    }
 
     public static ExportManager.PublishedSnapshot export(MinecraftServer server,
             JsonObject items, JsonObject itemTags, JsonObject entities,
@@ -55,21 +61,21 @@ public final class RegistrySnapshotExporter {
         collector.diagnostic("structures", "Configured and placed structure generation associations are not implemented yet.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
         collector.diagnostic("entities", "Current generic entity source is limited to living entity default attributes; spawn and loot data are not included.");
+        collector.diagnostic("blocks", "Block registry identities and default-state descriptions are exported; hardness and harvest requirements are not yet extracted.");
         collector.diagnostic("dimensions", "Dimension records describe currently loaded levels; unloaded dimension stems are not included.");
         collector.diagnostic("biomes", "Biome registry records do not establish actual generated locations or structure placement.");
         collector.diagnostic("recipes", "Generic ingredient alternatives are expanded for display; tag predicates, serializer conditions, and machine requirements need adapter-specific extraction.");
 
-        AdapterRegistry adapters = new AdapterRegistry();
-        // Adapters are intentionally optional. Register integrations here as they
-        // are added; absence never makes a generic registry export fail.
-        adapters.extractAvailable(server.registryAccess(), collector);
+        // Optional adapters are registered by integration mods. Their absence
+        // never makes generic registry extraction fail.
+        ADAPTERS.extractAvailable(server.registryAccess(), collector);
         ProgressionGraphBuilder.addRecipeRelationships(collector);
 
         Map<String, String> runtime = new TreeMap<>();
         runtime.put("minecraft_version", "1.21.1");
         runtime.put("neoforge_version", "21.1.172");
         runtime.put("mod_count", Integer.toString(ModList.get().size()));
-        runtime.put("adapter_count", Integer.toString(adapters.versions().size()));
+        runtime.put("adapter_count", Integer.toString(ADAPTERS.versions().size()));
         return ExportManager.publish(server.getServerDirectory(), collector, 3, runtime);
     }
 
