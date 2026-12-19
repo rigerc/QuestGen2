@@ -1,5 +1,8 @@
 package dev.questgen;
 
+import dev.questgen.export.ExportManager;
+import dev.questgen.export.RegistrySnapshotExporter;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -141,6 +144,11 @@ public final class RegistryDump {
             write(output, "dimensions.json", worldData.dimensions());
             progress.stage("Exporting biome registry and tags", 0.84f);
             write(output, "biomes.json", worldData.biomes());
+
+            progress.stage("Publishing normalized quest intelligence snapshot", 0.94f);
+            ExportManager.PublishedSnapshot snapshot = RegistrySnapshotExporter.export(server,
+                items, itemTags, entities, worldData.dimensions(), worldData.biomes());
+            LOGGER.info("QuestGen normalized snapshot published: {}", snapshot.id());
 
             long seconds = (System.nanoTime() - started) / 1_000_000_000L;
             summary = "QuestGen dump complete: " + items.size() + " items, "
