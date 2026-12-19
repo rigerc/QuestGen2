@@ -1,6 +1,7 @@
 package dev.questgen.export;
 
 import com.google.gson.*;
+import com.mojang.serialization.JsonOps;
 import dev.questgen.adapter.AdapterRegistry;
 import dev.questgen.data.*;
 import dev.questgen.graph.ProgressionGraphBuilder;
@@ -13,6 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 
@@ -213,7 +215,11 @@ public final class RegistrySnapshotExporter {
             }
             JsonObject record = base(holder.id().toString(), "recipe", "minecraft:recipe");
             record.addProperty("display_name", holder.id().toString());
+            ResourceLocation serializerId = BuiltInRegistries.RECIPE_SERIALIZER.getKey(recipe.getSerializer());
+            ResourceLocation typeId = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
             record.addProperty("serializer_class", recipe.getClass().getName());
+            record.addProperty("serializer_id", serializerId == null ? "unresolved" : serializerId.toString());
+            record.addProperty("recipe_type", typeId == null ? "unresolved" : typeId.toString());
             record.addProperty("extraction_status", "partial");
             JsonArray outputs = new JsonArray();
             JsonObject output = new JsonObject();
@@ -225,7 +231,20 @@ public final class RegistrySnapshotExporter {
             JsonArray inputs = new JsonArray();
             for (var ingredient : recipe.getIngredients()) {
                 JsonObject input = new JsonObject();
-                input.addProperty("representation", "expanded_item_alternatives");
+                var customIngredient = ingredient.getCustomIngredient();
+                input.addProperty("representation", customIngredient == null
+                    ? "vanilla_expanded_alternatives" : "custom_ingredient_display_items");
+                input.addProperty("is_simple", ingredient.isSimple());
+                if (customIngredient != null)
+                    input.addProperty("custom_ingredient_class", customIngredient.getClass().getName());
+                try {
+                    JsonElement predicate = Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, ingredient)
+                        .result().orElse(JsonNull.INSTANCE);
+                    input.add("predicate", predicate);
+                } catch (RuntimeException encodeFailure) {
+                    input.add("predicate", JsonNull.INSTANCE);
+                    collector.diagnostic("recipes", holder.id() + ": ingredient predicate serialization failed: " + encodeFailure.getMessage());
+                }
                 JsonArray alternatives = new JsonArray();
                 for (ItemStack stack : ingredient.getItems()) {
                     if (!stack.isEmpty()) {
@@ -240,7 +259,8 @@ public final class RegistrySnapshotExporter {
             record.add("inputs", inputs);
             JsonObject properties = new JsonObject();
             properties.addProperty("serializer_class", recipe.getClass().getName());
-            properties.addProperty("serializer_id", "unresolved");
+            properties.addProperty("serializer_id", serializerId == null ? "unresolved" : serializerId.toString());
+            properties.addProperty("recipe_type", typeId == null ? "unresolved" : typeId.toString());
             properties.addProperty("conditions_status", "not_exposed_by_generic_recipe_api");
             properties.addProperty("machine_requirements_status", "adapter_required");
             record.add("properties", properties);
