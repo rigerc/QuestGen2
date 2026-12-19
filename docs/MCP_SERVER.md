@@ -44,3 +44,15 @@ Additional tools:
 - `questbook_search`: required `query`, optional `limit` (1–200; default 50); searches IDs, titles, descriptions, tasks, rewards, and other serialized quest fields.
 
 All questbook tools are read-only. They inspect chapter SNBT under `config/ftbquests/quests/chapters`; player progress data is not accessed.
+
+
+### Read-only registry and world inspection
+
+The MCP endpoint also exposes live server registry queries:
+- `registry_get_item`: item display name, description key, stack limit, durability, rarity, and item tags.
+- `registry_list_entities`: filter living entity types by registry ID or display name; returns base health, attack damage, armor, dimensions, summonability, fire immunity, and tags.
+- `registry_get_entity`: retrieve the same metadata for one entity ID.
+- `world_list_biomes`: list biome IDs, base temperature, precipitation, and tags, optionally filtered by ID.
+- `world_list_dimensions`: list loaded dimensions, dimension-type properties, and biome-source possibilities.
+
+These queries execute on the Minecraft server thread and read the active registries. Entity attributes are default/base attributes, not runtime attributes of spawned entities. Biome lists describe the active biome registry; dimension biome lists describe the loaded dimension generators.
