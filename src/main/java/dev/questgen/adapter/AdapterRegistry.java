@@ -10,7 +10,9 @@ public final class AdapterRegistry {
 
     public void register(QuestDataAdapter adapter) {
         Objects.requireNonNull(adapter);
-        if (adapters.stream().anyMatch(a -> a.getModId().equals(adapter.getModId())))
+        String modId = Objects.requireNonNull(adapter.getModId(), "Adapter mod ID");
+        if (modId.isBlank()) throw new IllegalArgumentException("Adapter mod ID cannot be blank");
+        if (adapters.stream().anyMatch(a -> a.getModId().equals(modId)))
             throw new IllegalArgumentException("Duplicate QuestGen adapter for " + adapter.getModId());
         adapters.add(adapter);
     }
@@ -38,12 +40,16 @@ public final class AdapterRegistry {
     }
 
     private static String safeModId(QuestDataAdapter adapter) {
-        try { return adapter.getModId(); }
-        catch (LinkageError error) { return "unavailable-adapter"; }
+        try {
+            String id = adapter.getModId();
+            return id == null || id.isBlank() ? "unknown-adapter" : id;
+        } catch (LinkageError error) { return "unavailable-adapter"; }
     }
 
     private static String safeVersion(QuestDataAdapter adapter) {
-        try { return adapter.getAdapterVersion(); }
-        catch (LinkageError error) { return "unavailable"; }
+        try {
+            String version = adapter.getAdapterVersion();
+            return version == null || version.isBlank() ? "unknown" : version;
+        } catch (LinkageError error) { return "unavailable"; }
     }
 }
