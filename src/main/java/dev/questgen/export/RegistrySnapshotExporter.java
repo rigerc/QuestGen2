@@ -57,6 +57,7 @@ public final class RegistrySnapshotExporter {
         addMods(collector);
         addRawRegistry(collector, "dimensions", "dimension", "minecraft:dimension_type", dimensions);
         addRawRegistry(collector, "biomes", "biome", "minecraft:worldgen/biome", biomes);
+        addSpawns(collector, server, seenLootTables);
         addBlocks(collector, seenLootTables, server);
         addFluids(collector);
         addRecipes(collector, server);
@@ -66,11 +67,13 @@ public final class RegistrySnapshotExporter {
         collector.ensureDataset("loot_tables");
         collector.ensureDataset("structures");
         collector.ensureDataset("machines");
+        collector.ensureDataset("spawn_entries");
         collector.diagnostic("loot_tables", "Runtime loot table definitions are preserved; global loot modifiers and context-dependent dynamic drops are not resolved into guaranteed item outcomes.");
         collector.diagnostic("structures", "Configured and placed structure generation associations are not implemented yet.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
-        collector.diagnostic("entities", "Current generic entity source is limited to living entity default attributes and default loot-table IDs; spawn placement and loot-table contents are not included.");
-        collector.diagnostic("blocks", "Block registry identities and default-state descriptions are exported; hardness and harvest requirements are not yet extracted.");
+        collector.diagnostic("entities", "Living entity default attributes and default loot-table IDs are exported; spawn placement predicates and non-biome spawn overrides are not included.");
+        collector.diagnostic("blocks", "Block registry identities, item forms, default loot table IDs and default-state descriptions are exported; hardness and harvest requirements are not yet extracted.");
+        collector.diagnostic("spawn_entries", "Biome spawn weights and pack sizes are exported; spawn placement predicates and structure-specific spawn overrides are not yet extracted.");
         collector.diagnostic("dimensions", "Dimension records describe currently loaded levels; unloaded dimension stems are not included.");
         collector.diagnostic("biomes", "Biome registry records do not establish actual generated locations or structure placement.");
         collector.diagnostic("recipes", "Ingredient codec predicates and serializer IDs are preserved; serializer conditions, machine requirements, processing duration, energy, and secondary outputs need adapter-specific extraction.");
@@ -243,6 +246,60 @@ public final class RegistrySnapshotExporter {
                     collector.addRelationship(biome.getAsString(), entry.getKey(), "GENERATES_IN",
                         new DataProvenance(entry.getKey(), DataProvenance.Confidence.CONFIRMED,
                             "Biome source possibleBiomes association"));
+            }
+        }
+    }
+
+    private static void addSpawns(QuestDataCollector collector, MinecraftServer server,
+            Set<String> seenLootTables) {
+        var biomeRegistry = server.registryAccess().registryOrThrow(Registries.BIOME);
+        Set<String> knownEntities = new HashSet<>();
+        JsonElement existing = collector.datasets().get("entities");
+        if (existing != null && existing.isJsonArray())
+            for (JsonElement value : existing.getAsJsonArray())
+                if (value.isJsonObject() && value.getAsJsonObject().has("id"))
+                    knownEntities.add(value.getAsJsonObject().get("id").getAsString());
+        Set<String> relationships = new HashSet<>();
+        for (ResourceLocation biomeId : biomeRegistry.keySet()) {
+            var biome = biomeRegistry.get(biomeId);
+            try {
+                var spawnSettings = biome.modifiableBiomeInfo().get().mobSpawnSettings();
+                for (var category : spawnSettings.getSpawnerTypes()) {
+                    for (var spawn : spawnSettings.getMobs(category).unwrap()) {
+                        String entityId = BuiltInRegistries.ENTITY_TYPE.getKey(spawn.type).toString();
+                        String relationKey = entityId + "|" + biomeId;
+                        if (relationships.add(relationKey))
+                            collector.addRelationship(entityId, biomeId.toString(), "SPAWNS_IN",
+                                new DataProvenance(biomeId.toString(), DataProvenance.Confidence.CONFIRMED,
+                                    "Runtime biome mob spawn settings"));
+                        JsonObject record = base(biomeId + "|" + entityId + "|" + category.getName(),
+                            "spawn_entry", "minecraft:worldgen/biome");
+                        record.addProperty("display_name", entityId + " in " + biomeId);
+                        JsonObject properties = new JsonObject();
+                        properties.addProperty("biome_id", biomeId.toString());
+                        properties.addProperty("entity_id", entityId);
+                        properties.addProperty("category", category.getName());
+                        properties.addProperty("weight", spawn.getWeight().asInt());
+                        properties.addProperty("min_count", spawn.minCount);
+                        properties.addProperty("max_count", spawn.maxCount);
+                        record.add("properties", properties);
+                        collector.addRecord("spawn_entries", record);
+                        if (knownEntities.add(entityId)) {
+                            var entityType = BuiltInRegistries.ENTITY_TYPE.get(spawn.type);
+                            JsonObject entity = base(entityId, "entity", "minecraft:entity_type");
+                            entity.addProperty("display_name", entityType.getDescription().getString());
+                            JsonObject entityProperties = new JsonObject();
+                            entityProperties.addProperty("spawn_metadata_only", true);
+                            entity.add("properties", entityProperties);
+                            collector.addRecord("entities", entity);
+                            var lootKey = entityType.getDefaultLootTable();
+                            if (lootKey != null) addLootTableReference(collector, server, lootKey.location().toString(),
+                                entityId, "entity", seenLootTables);
+                        }
+                    }
+                }
+            } catch (RuntimeException exception) {
+                collector.diagnostic("spawn_entries", biomeId + ": spawn extraction failed: " + exception.getMessage());
             }
         }
     }
