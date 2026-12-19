@@ -62,7 +62,8 @@ public final class ExportManager {
                 Files.writeString(staging.resolve(name + ".json"), encoded, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                 JsonObject details = new JsonObject();
-                details.addProperty("status", "complete");
+                boolean partial = collector.diagnostics().containsKey(name);
+                details.addProperty("status", partial ? "partial" : "complete");
                 details.addProperty("count", entry.getValue().isJsonArray() ? entry.getValue().getAsJsonArray().size() : 1);
                 details.addProperty("sha256", sha256(encoded));
                 datasetManifest.add(name, details);
@@ -99,7 +100,10 @@ public final class ExportManager {
             latest.addProperty("manifest", "snapshots/" + id + "/manifest.json");
             Path latestTmp = root.resolve("latest.json.tmp");
             Files.writeString(latestTmp, JSON.toJson(latest) + System.lineSeparator(), StandardCharsets.UTF_8);
-            moveAtomically(latestTmp, root.resolve("latest.json"));
+            try { Files.move(latestTmp, root.resolve("latest.json"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
+            catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(latestTmp, root.resolve("latest.json"), StandardCopyOption.REPLACE_EXISTING);
+            }
             prune(snapshots, retention, id);
             return new PublishedSnapshot(id, destination, manifest);
         } finally {
