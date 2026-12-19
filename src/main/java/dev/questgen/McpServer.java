@@ -434,7 +434,7 @@ public final class McpServer {
             data = onServerThread(s -> {
                 var registry = s.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
                 JsonArray biomes = new JsonArray();
-                for (var key : registry.keySet().stream().sorted(java.util.Comparator.comparing(Object::toString)).toList()) {
+                for (var key : registry.keySet().stream().sorted(java.util.Comparator.comparing(net.minecraft.resources.ResourceLocation::toString)).toList()) {
                     var biome = registry.get(key); String id = key.toString();
                     if (!id.toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
                     JsonObject entry = new JsonObject(); entry.addProperty("id", id);
