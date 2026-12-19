@@ -59,6 +59,12 @@ public final class RegistryDump {
     private static DumpProgress activeProgress;
     private static MinecraftServer pendingStartupServer;
     private static int startupDelayTicks;
+    private static volatile String exportState = "idle";
+    private static volatile String exportMessage = "";
+    private static volatile String exportSnapshotId = "";
+    private static volatile String exportStartedAt = "";
+    private static volatile String exportFinishedAt = "";
+    private static volatile boolean exportQueued;
 
     public RegistryDump() {
         NeoForge.EVENT_BUS.register(this);
@@ -66,12 +72,41 @@ public final class RegistryDump {
 
     public static int runCommand(MinecraftServer server, Consumer<Component> success,
             Consumer<Component> failure) {
-        if (activeProgress != null) {
-            failure.accept(Component.literal("A QuestGen registry dump is already running."));
+        if (activeProgress != null || exportQueued || "running".equals(exportState)) {
+            if (failure != null) failure.accept(Component.literal("A QuestGen registry dump is already running."));
             return 0;
         }
         runDump(server, success, failure);
         return Command.SINGLE_SUCCESS;
+    }
+
+    /** Queue a dump from an MCP worker without blocking that HTTP request. */
+    public static synchronized boolean requestDump(MinecraftServer server) {
+        if (server == null || !server.isRunning() || activeProgress != null || exportQueued
+                || "running".equals(exportState)) return false;
+        exportQueued = true;
+        exportState = "queued";
+        exportMessage = "Registry export queued";
+        exportStartedAt = "";
+        exportFinishedAt = "";
+        server.execute(() -> {
+            synchronized (RegistryDump.class) {
+                exportQueued = false;
+                if (!"queued".equals(exportState)) return;
+            }
+            runDump(server, null, null);
+        });
+        return true;
+    }
+
+    public static com.google.gson.JsonObject exportStatus() {
+        com.google.gson.JsonObject status = new com.google.gson.JsonObject();
+        status.addProperty("state", exportState);
+        status.addProperty("message", exportMessage);
+        status.addProperty("snapshot_id", exportSnapshotId);
+        status.addProperty("started_at", exportStartedAt);
+        status.addProperty("finished_at", exportFinishedAt);
+        return status;
     }
 
     @SubscribeEvent
@@ -109,6 +144,11 @@ public final class RegistryDump {
         if (activeProgress != null) {
             activeProgress.close();
             activeProgress = null;
+            if ("running".equals(exportState)) {
+                exportState = "cancelled";
+                exportMessage = "Server stopped during registry export";
+                exportFinishedAt = java.time.Instant.now().toString();
+            }
         }
     }
 
@@ -119,6 +159,11 @@ public final class RegistryDump {
         }
         DumpProgress progress = new DumpProgress(server);
         activeProgress = progress;
+        exportState = "running";
+        exportMessage = "Registry extraction and snapshot publication in progress";
+        exportStartedAt = java.time.Instant.now().toString();
+        exportFinishedAt = "";
+        exportSnapshotId = "";
         long started = System.nanoTime();
         Path output = server.getServerDirectory().resolve("config").resolve("questgen").resolve("registry-export");
         boolean captureMode = Boolean.getBoolean("questgen.capture.exit");
@@ -148,6 +193,7 @@ public final class RegistryDump {
             progress.stage("Publishing normalized quest intelligence snapshot", 0.94f);
             ExportManager.PublishedSnapshot snapshot = RegistrySnapshotExporter.export(server,
                 items, itemTags, entities, worldData.dimensions(), worldData.biomes());
+            exportSnapshotId = snapshot.id();
             LOGGER.info("QuestGen normalized snapshot published: {}", snapshot.id());
 
             long seconds = (System.nanoTime() - started) / 1_000_000_000L;
@@ -159,10 +205,16 @@ public final class RegistryDump {
             if (commandFeedback != null) commandFeedback.accept(Component.literal(summary));
             progress.complete("QuestGen registry dump complete");
             succeeded = true;
+            exportState = "complete";
+            exportMessage = summary;
+            exportFinishedAt = java.time.Instant.now().toString();
             writeCaptureMarker(output, true, summary);
         } catch (Exception exception) {
             LOGGER.error("QuestGen registry dump failed", exception);
             summary = "QuestGen registry dump failed: " + exception.getMessage();
+            exportState = "failed";
+            exportMessage = summary;
+            exportFinishedAt = java.time.Instant.now().toString();
             if (commandFailure != null) commandFailure.accept(Component.literal(summary));
             progress.fail("QuestGen registry dump failed");
             try {
