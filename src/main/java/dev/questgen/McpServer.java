@@ -512,14 +512,14 @@ public final class McpServer {
             int pageSize = args.has("page_size") ? args.get("page_size").getAsInt() : 50;
             if (pageSize < 1 || pageSize > 100) throw new McpError(-32602, "page_size must be between 1 and 100");
             Map<String, List<String>> profiles = Map.of(
-                "exploration", List.of("entities", "biomes", "dimensions", "structures", "loot_tables", "quests"),
+                "exploration", List.of("entities", "biomes", "dimensions", "structures", "structure_sets", "loot_tables", "quests"),
                 "combat", List.of("entities", "loot_tables", "items", "quests"),
                 "technology", List.of("mods", "items", "blocks", "recipes", "fluids", "machines", "quests", "progression_graph"),
                 "resource_gathering", List.of("items", "blocks", "entities", "biomes", "dimensions", "recipes", "loot_tables"),
                 "magic", List.of("mods", "items", "blocks", "recipes", "machines", "fluids", "quests"),
                 "automation", List.of("mods", "items", "blocks", "recipes", "machines", "fluids"),
                 "complete", List.of("mods", "items", "blocks", "tags", "recipes", "entities", "loot_tables", "biomes", "dimensions",
-                    "structures", "fluids", "machines", "questbook", "quests", "progression_graph"));
+                    "structures", "structure_sets", "fluids", "machines", "questbook", "quests", "progression_graph"));
             if (!profiles.containsKey(profile)) throw new McpError(-32602, "Unknown quest context profile");
             JsonObject manifest = readLatestManifest();
             String snapshotId = manifest.get("export_id").getAsString();
