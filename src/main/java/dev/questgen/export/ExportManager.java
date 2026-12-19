@@ -37,6 +37,7 @@ public final class ExportManager {
         if (!snapshots.startsWith(instanceRoot.toAbsolutePath().normalize()))
             throw new IOException("Export path escapes instance root");
         rejectSymlink(root);
+        rejectSymlink(snapshots);
         Files.createDirectories(snapshots);
 
         String id = Instant.now().toEpochMilli() + "-" + UUID.randomUUID().toString().substring(0, 8);
