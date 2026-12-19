@@ -54,7 +54,7 @@ public final class RegistrySnapshotExporter {
         addMods(collector);
         addRawRegistry(collector, "dimensions", "dimension", "minecraft:dimension_type", dimensions);
         addRawRegistry(collector, "biomes", "biome", "minecraft:worldgen/biome", biomes);
-        addBlocks(collector);
+        addBlocks(collector, seenLootTables);
         addFluids(collector);
         addRecipes(collector, server);
         addQuestbook(collector, server);
@@ -63,10 +63,10 @@ public final class RegistrySnapshotExporter {
         collector.ensureDataset("loot_tables");
         collector.ensureDataset("structures");
         collector.ensureDataset("machines");
-        collector.diagnostic("loot_tables", "Loot table registry and conditional pool extraction are not implemented yet.");
+        collector.diagnostic("loot_tables", "Loot table IDs and block/entity references are exported; pool entries, conditions, random quantities, and full table definitions are not yet extracted.");
         collector.diagnostic("structures", "Configured and placed structure generation associations are not implemented yet.");
         collector.diagnostic("machines", "Machine capabilities require mod-specific adapters.");
-        collector.diagnostic("entities", "Current generic entity source is limited to living entity default attributes; spawn and loot data are not included.");
+        collector.diagnostic("entities", "Current generic entity source is limited to living entity default attributes and default loot-table IDs; spawn placement and loot-table contents are not included.");
         collector.diagnostic("blocks", "Block registry identities and default-state descriptions are exported; hardness and harvest requirements are not yet extracted.");
         collector.diagnostic("dimensions", "Dimension records describe currently loaded levels; unloaded dimension stems are not included.");
         collector.diagnostic("biomes", "Biome registry records do not establish actual generated locations or structure placement.");
@@ -201,7 +201,7 @@ public final class RegistrySnapshotExporter {
         }
     }
 
-    private static void addBlocks(QuestDataCollector collector) {
+    private static void addBlocks(QuestDataCollector collector, Set<String> seenLootTables) {
         for (ResourceLocation id : BuiltInRegistries.BLOCK.keySet().stream()
                 .sorted(Comparator.comparing(ResourceLocation::toString)).toList()) {
             var block = BuiltInRegistries.BLOCK.get(id);
