@@ -50,7 +50,7 @@ The normalized exporter currently includes item identities and basic stack/durab
 The following datasets are present but explicitly partial/empty until their extractors or adapters are implemented:
 
 - Loot table identities and block/entity references are extracted; conditional pools, random quantity distributions and full table definitions remain unimplemented.
-- Structure and placed/configured world-generation associations.
+- Structure biome allowlists, spawn overrides and weighted structure-set placement definitions are exported; actual generated locations and dimension-specific placement are not observed.
 - Machine capabilities and processing systems.
 - Spawn placement, biome spawn weights and entity loot relationships.
 - Fluid physical properties, tags, containers and conversions.
